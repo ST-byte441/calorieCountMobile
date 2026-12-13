@@ -43,6 +43,7 @@ class AnthropicCalorieEstimatorTest {
         val req = server.takeRequest()
         assertEquals("/v1/messages", req.path)
         assertEquals("test-key", req.getHeader("x-api-key"))
+        assertEquals(null, req.getHeader("Authorization"))
         val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("claude-haiku-5-5", body["model"]!!.jsonPrimitive.content)
         val oc = body["output_config"]!!.jsonObject

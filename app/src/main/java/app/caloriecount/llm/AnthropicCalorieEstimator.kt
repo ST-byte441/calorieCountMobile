@@ -40,8 +40,7 @@ class AnthropicCalorieEstimator(
     private fun clientFor(key: String): AnthropicClient {
         cached?.let { if (it.first == key) return it.second }
         val client = AnthropicOkHttpClient.builder()
-            .apiKey(key)
-            .putHeader("x-api-key", key)
+            .putHeader("X-Api-Key", key)
             .baseUrl(baseUrl)
             .maxRetries(maxRetries)
             .timeout(timeout)
