@@ -139,6 +139,17 @@ class AddFoodViewModelTest {
         assertEquals(AddFoodMode.Input, s.mode)
     }
 
+    @Test fun failedEstimateShowsManualField() = runTest {
+        val v = vm(FakeEstimator(EstimateResult.Failure(EstimateError.NETWORK)))
+        v.onTextChange("pizza")
+        assertFalse(v.state.value.showManual)
+        v.estimate()
+        val s = settle(v) { it.error != null }
+        assertTrue(s.showManual)
+        v.reset()
+        assertFalse(v.state.value.showManual)
+    }
+
     @Test fun invalidReviewBlocksSave() = runTest {
         val v = vm(FakeEstimator(pizzaLatte))
         v.onTextChange("pizza and latte")

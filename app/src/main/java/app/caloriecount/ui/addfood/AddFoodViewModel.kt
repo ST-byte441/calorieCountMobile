@@ -40,6 +40,7 @@ data class AddFoodUiState(
     val mode: AddFoodMode,
     val error: String?,
     val canSave: Boolean,
+    val showManual: Boolean = false,
 )
 
 private const val SUGGEST_DEBOUNCE_MS = 150L
@@ -106,6 +107,8 @@ class AddFoodViewModel(
         }
     }
 
+    fun showManualField() = update { it.copy(showManual = true) }
+
     fun onManualCaloriesChange(s: String) = update { it.copy(manualCalories = s, error = null) }
 
     fun estimate() {
@@ -117,7 +120,7 @@ class AddFoodViewModel(
                 is EstimateResult.Success -> update {
                     it.copy(mode = AddFoodMode.Review(r.items.map { i -> ReviewItem(i.name, i.calories.toString()) }))
                 }
-                is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error)) }
+                is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error), showManual = true) }
             }
         }
     }

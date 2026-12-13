@@ -50,7 +50,7 @@ fun AddFoodSheet(
 
 @Composable
 private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
-    var showManual by remember { mutableStateOf(false) }
+    val showManual = s.showManual || s.error != null
     OutlinedTextField(
         s.text, vm::onTextChange, label = { Text("What did you eat?") },
         modifier = Modifier.fillMaxWidth(),
@@ -65,7 +65,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = vm::estimate, enabled = s.text.isNotBlank()) { Text("Estimate with AI") }
-        OutlinedButton(onClick = { showManual = true }) { Text("Enter calories") }
+        OutlinedButton(onClick = vm::showManualField) { Text("Enter calories") }
         if (showManual) Button(onClick = vm::save, enabled = s.canSave) { Text("Save") }
     }
     val list = if (s.text.isBlank()) s.quickAdd else s.suggestions
@@ -73,7 +73,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
         SuggestionRow(sug, onAdd = { vm.addSuggestion(sug) }, onEdit = {
             vm.onTextChange(sug.name)
             vm.onManualCaloriesChange(sug.calories.toString())
-            showManual = true
+            vm.showManualField()
         }, onHide = { vm.hideSuggestion(sug) })
     }
 }
