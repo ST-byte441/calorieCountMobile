@@ -1,0 +1,127 @@
+package app.caloriecount.ui.day
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.DayState
+import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.format.formatDayHeader
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayScreen(viewModel: DayViewModel, onAddFood: (java.time.LocalDate) -> Unit, modifier: Modifier = Modifier) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<FoodEntry?>(null) }
+
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(formatDayHeader(s.date)) },
+                navigationIcon = { TextButton(onClick = viewModel::previousDay) { Text("<") } },
+                actions = { TextButton(onClick = viewModel::nextDay, enabled = s.canGoNext) { Text(">") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            Text(
+                if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
+                style = MaterialTheme.typography.headlineMedium,
+                color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(
+                progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
+                color = color,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (s.state != DayState.FAST) Text(s.remaining, color = color)
+
+            when (s.state) {
+                DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
+                DayState.LOGGED -> Unit
+                else -> {
+                    Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
+                    if (s.state != DayState.FUTURE) {
+                        OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                    }
+                }
+            }
+
+            LazyColumn(Modifier.weight(1f)) {
+                items(s.entries, key = { it.id }) { e ->
+                    ListItem(
+                        modifier = Modifier.clickable { editing = e },
+                        headlineContent = { Text(e.name) },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${formatCalories(e.calories)} Cal")
+                                TextButton(onClick = {
+                                    viewModel.delete(e)
+                                    scope.launch {
+                                        snackbar.currentSnackbarData?.dismiss()
+                                        val r = snackbar.showSnackbar("Deleted", actionLabel = "Undo", withDismissAction = false)
+                                        if (r == SnackbarResult.ActionPerformed) viewModel.undoDelete()
+                                    }
+                                }) { Text("Delete") }
+                            }
+                        },
+                    )
+                }
+            }
+
+            Button(
+                onClick = { if (viewModel.requestAddFood()) onAddFood(s.date) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("+ Add food") }
+        }
+    }
+
+    if (s.confirmAddOnFastDay) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFastDayConfirm,
+            text = { Text("This day is marked as a fast. Adding food will remove the fast mark. Continue?") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmAddOnFastDay(); onAddFood(s.date) }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::dismissFastDayConfirm) { Text("Cancel") } },
+        )
+    }
+
+    editing?.let { e ->
+        var name by remember(e.id) { mutableStateOf(e.name) }
+        var cal by remember(e.id) { mutableStateOf(e.calories.toString()) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Edit entry") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(
+                        cal, { cal = it }, label = { Text("Calories") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (viewModel.updateEntry(e, name, cal)) editing = null }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
+}

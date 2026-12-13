@@ -1,0 +1,137 @@
+package app.caloriecount.ui.day
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caloriecount.data.DayRepository
+import app.caloriecount.data.NewEntry
+import app.caloriecount.data.db.AppDatabase
+import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.DayState
+import app.caloriecount.domain.Today
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class DayViewModelTest {
+    private lateinit var db: AppDatabase
+    private lateinit var repo: DayRepository
+    private val dec10 = LocalDate.of(2026, 12, 10)
+    private val dec11 = LocalDate.of(2026, 12, 11)
+    private val dec12 = LocalDate.of(2026, 12, 12)
+    private val dec13 = LocalDate.of(2026, 12, 13)
+    private var now = dec12
+    private val today = Today { now }
+
+    @Before fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        repo = DayRepository(db, today)
+    }
+
+    @After fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun vm(date: LocalDate = dec12) = DayViewModel(repo, today, date)
+
+    private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
+        withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }
+
+    @Test fun overGoalState() = runTest {
+        repo.addEntries(dec12, listOf(NewEntry("Pizza", 1500), NewEntry("Pasta", 750)), EntrySource.MANUAL)
+        val s = vm().await { it.entries.size == 2 }
+        assertEquals(2250, s.total)
+        assertTrue(s.isOver)
+        assertEquals("+250 over", s.remaining)
+        assertEquals(2000, s.goal)
+    }
+
+    @Test fun addOnFastDayNeedsConfirm() = runTest {
+        repo.markFast(dec11)
+        val v = vm(dec11)
+        v.await { it.state == DayState.FAST }
+        assertFalse(v.requestAddFood())
+        assertTrue(v.await { it.confirmAddOnFastDay }.confirmAddOnFastDay)
+        v.dismissFastDayConfirm()
+        assertFalse(v.await { true }.confirmAddOnFastDay)
+        assertTrue(v.requestAddFood().not())
+        v.confirmAddOnFastDay()
+        assertFalse(v.await { true }.confirmAddOnFastDay)
+    }
+
+    @Test fun addOnNormalDayOpensSheet() = runTest {
+        val v = vm()
+        v.await { it.state == DayState.EMPTY_TODAY }
+        assertTrue(v.requestAddFood())
+    }
+
+    @Test fun deleteUndoRestores() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Toast", 100)), EntrySource.MANUAL)[0]
+        val v = vm()
+        v.await { it.entries.size == 1 }
+        v.delete(e)
+        assertEquals(DayState.EMPTY_TODAY, v.await { it.entries.isEmpty() }.state)
+        v.undoDelete()
+        assertEquals(listOf(e), v.await { it.entries.size == 1 }.entries)
+    }
+
+    @Test fun editEntry() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.LLM)[0]
+        val v = vm()
+        v.await { it.entries.size == 1 }
+        assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150"))
+        val changed = v.await { it.entries.firstOrNull()?.calories == 150 }.entries[0]
+        assertEquals(e.copy(name = "Latte, 12 fl oz", calories = 150), changed)
+        assertFalse(v.updateEntry(changed, "Latte", "abc"))
+        assertFalse(v.updateEntry(changed, "  ", "100"))
+        assertFalse(v.updateEntry(changed, "Latte", "20001"))
+        assertFalse(v.updateEntry(changed, "Latte", "-1"))
+        assertEquals(changed, v.await { true }.entries[0])
+    }
+
+    @Test fun cannotGoPastToday() = runTest {
+        val v = vm()
+        assertFalse(v.await { true }.canGoNext)
+        v.nextDay()
+        assertEquals(dec12, v.await { true }.date)
+        v.previousDay()
+        val s = v.await { it.date == dec11 }
+        assertTrue(s.canGoNext)
+        assertFalse(s.isToday)
+        v.nextDay()
+        assertEquals(dec12, v.await { it.date == dec12 }.date)
+    }
+
+    @Test fun todayAdvancesAfterMidnight() = runTest {
+        val onToday = vm(dec12)
+        val onOld = vm(dec10)
+        onToday.await { it.date == dec12 }
+        onOld.await { it.date == dec10 }
+        now = dec13
+        onToday.onResume()
+        onOld.onResume()
+        val s = onToday.await { it.date == dec13 }
+        assertEquals(DayState.EMPTY_TODAY, s.state)
+        assertTrue(s.isToday)
+        assertEquals(dec10, onOld.await { true }.date)
+        assertEquals(DayState.MISSING, onOld.await { it.state == DayState.MISSING }.state)
+    }
+}
