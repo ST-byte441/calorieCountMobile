@@ -1,8 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+// Release signing config lives outside the repo; never commit it.
+val keystorePropsFile = file("/home/adduser/.calorie-keystore/keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
 
 android {
@@ -22,9 +30,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -88,4 +110,15 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.androidx.work.testing)
+}
+
+// Fail fast with a clear message instead of silently producing an unsigned release APK.
+gradle.taskGraph.whenReady {
+    val wantsRelease = allTasks.any { it.path == ":app:assembleRelease" || it.path == ":app:packageRelease" }
+    if (wantsRelease && !keystorePropsFile.exists()) {
+        throw GradleException(
+            "Release signing config not found: ${keystorePropsFile.path}. " +
+                "Create the keystore and properties file (see README) before building a release APK."
+        )
+    }
 }
