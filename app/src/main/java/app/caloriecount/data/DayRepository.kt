@@ -94,6 +94,9 @@ class DayRepository(
     suspend fun deleteEntry(entry: FoodEntry) = foodDao.delete(entry)
 
     suspend fun restoreEntry(entry: FoodEntry) {
-        foodDao.insertAll(listOf(entry))
+        db.withTransaction {
+            fastDao.delete(entry.date)
+            foodDao.insertAll(listOf(entry))
+        }
     }
 }

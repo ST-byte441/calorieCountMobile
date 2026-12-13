@@ -98,4 +98,15 @@ class DayRepositoryTest {
         r.restoreEntry(e)
         assertEquals(listOf(e), r.observeDay(dec12).first().entries)
     }
+
+    @Test fun restoreClearsFastMark() = runTest {
+        val r = repo()
+        val e = r.addEntries(dec11, listOf(NewEntry("Toast", 100)), EntrySource.MANUAL).single()
+        r.deleteEntry(e)
+        assertTrue(r.markFast(dec11))
+        assertEquals(DayState.FAST, r.observeDay(dec11).first().state)
+        r.restoreEntry(e)
+        assertEquals(DayState.LOGGED, r.observeDay(dec11).first().state)
+        assertFalse(r.isFast(dec11))
+    }
 }
