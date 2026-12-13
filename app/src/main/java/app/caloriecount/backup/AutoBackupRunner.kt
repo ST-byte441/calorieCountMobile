@@ -27,8 +27,13 @@ class AutoBackupRunner(
     private val today: Today,
     private val clock: () -> Instant,
 ) {
-    suspend fun run(folder: BackupFolder?): AutoBackupOutcome {
-        if (folder == null) return AutoBackupOutcome.Failed("Choose a backup folder")
+    /** [folderConfigured] = a folder URI is saved; a null [folder] then means it could not be opened. */
+    suspend fun run(folder: BackupFolder?, folderConfigured: Boolean = false): AutoBackupOutcome {
+        if (folder == null) {
+            if (!folderConfigured) return AutoBackupOutcome.Failed("Choose a backup folder")
+            settings.recordBackupFailure(FAILURE_MESSAGE)
+            return AutoBackupOutcome.Failed(FAILURE_MESSAGE)
+        }
         return try {
             val now = clock()
             val text = BackupCodec.encode(backups.snapshot(now))

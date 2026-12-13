@@ -13,7 +13,7 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val c = (applicationContext as CalorieApp).container
         val uri = c.settings.settings.first().backupFolderUri
         val folder = uri?.let { runCatching { SafBackupFolder(applicationContext, Uri.parse(it)) }.getOrNull() }
-        AutoBackupRunner(c.backups, c.settings, c.today, Instant::now).run(folder)
+        AutoBackupRunner(c.backups, c.settings, c.today, Instant::now).run(folder, folderConfigured = uri != null)
         return Result.success() // failures are recorded in settings, not retried
     }
 }

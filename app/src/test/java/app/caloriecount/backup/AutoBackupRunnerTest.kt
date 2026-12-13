@@ -76,4 +76,10 @@ class AutoBackupRunnerTest {
     @Test fun nullFolderFails() = runTest {
         assertEquals(AutoBackupOutcome.Failed("Choose a backup folder"), runner.run(null))
     }
+
+    @Test fun unopenableFolderRecordsFailure() = runTest {
+        val r = runner.run(null, folderConfigured = true)
+        assertEquals(AutoBackupOutcome.Failed("Automatic backup failed: choose the folder again."), r)
+        assertEquals("Automatic backup failed: choose the folder again.", settings.settings.first().lastBackupError)
+    }
 }
