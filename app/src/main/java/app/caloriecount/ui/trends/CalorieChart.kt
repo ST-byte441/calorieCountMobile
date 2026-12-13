@@ -33,6 +33,7 @@ import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.floor
 
 private val weekdayFmt = DateTimeFormatter.ofPattern("EEE", Locale.US)
 private val dayFmt = DateTimeFormatter.ofPattern("d", Locale.US)
@@ -46,8 +47,10 @@ private val monthDayFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
 fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     if (bars.isEmpty()) return
     val maxY = maxOf(bars.maxOf { maxOf(it.calories, it.goal) }, 1).toDouble()
-    val fastMark = maxY * 0.07
-    val missingMark = maxY * 0.03
+    // Marker heights are half-integers: logged calories are whole numbers, so a logged bar can never
+    // equal fastMark, and only FAST bars get the "F" label. (Vico's data-label formatter sees the y value only.)
+    val fastMark = floor(maxY * 0.07) + 0.5
+    val missingMark = floor(maxY * 0.03) + 0.5
 
     val producer = remember { CartesianChartModelProducer() }
     LaunchedEffect(bars) {
