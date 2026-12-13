@@ -77,4 +77,14 @@ class WeightViewModelTest {
         vm.log("180", dec12)
         assertEquals(listOf(dec12, dec11), vm.await { it.size == 2 }.map { it.date })
     }
+
+    @Test fun deleteThenUndoRestores() = runTest {
+        val vm = vm()
+        vm.log("181.5", dec11)
+        val entry = vm.await { it.size == 1 }.single()
+        vm.delete(entry)
+        vm.await { it.isEmpty() }
+        vm.undoDelete()
+        assertEquals(listOf(WeightEntry(dec11, 181.5)), vm.await { it.size == 1 })
+    }
 }

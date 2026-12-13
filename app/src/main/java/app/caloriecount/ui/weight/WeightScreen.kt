@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -50,7 +56,10 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
     var date by remember { mutableStateOf(today) }
     var error by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Log weight", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
@@ -76,10 +85,19 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
                 WeightRow(
                     entry,
                     onEdit = { input = "%.1f".format(java.util.Locale.US, entry.weightLb); date = entry.date; error = false },
-                    onDelete = { vm.delete(entry.date) },
+                    onDelete = {
+                        vm.delete(entry)
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val r = snackbar.showSnackbar("Deleted", actionLabel = "Undo", withDismissAction = false)
+                            if (r == SnackbarResult.ActionPerformed) vm.undoDelete()
+                        }
+                    },
                 )
             }
         }
+    }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
     if (showPicker) {

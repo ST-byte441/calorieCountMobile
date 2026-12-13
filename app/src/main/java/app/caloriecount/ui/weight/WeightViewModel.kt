@@ -27,7 +27,16 @@ class WeightViewModel(private val weights: WeightRepository) : ViewModel() {
         return true
     }
 
-    fun delete(date: LocalDate) {
-        viewModelScope.launch { weights.delete(date) }
+    private var lastDeleted: WeightEntry? = null
+
+    fun delete(entry: WeightEntry) {
+        lastDeleted = entry
+        viewModelScope.launch { weights.delete(entry.date) }
+    }
+
+    fun undoDelete() {
+        val e = lastDeleted ?: return
+        lastDeleted = null
+        viewModelScope.launch { weights.log(e.date, e.weightLb) }
     }
 }
