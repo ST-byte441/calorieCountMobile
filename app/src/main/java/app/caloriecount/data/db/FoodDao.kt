@@ -1,0 +1,34 @@
+package app.caloriecount.data.db
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+@Dao
+interface FoodDao {
+    @Query("SELECT * FROM food_entry WHERE date = :date ORDER BY createdAt, id")
+    fun observeForDate(date: LocalDate): Flow<List<FoodEntry>>
+
+    @Query(
+        "SELECT date, SUM(calories) AS calories, COUNT(*) AS entryCount FROM food_entry " +
+            "WHERE date BETWEEN :start AND :end GROUP BY date ORDER BY date",
+    )
+    fun observeTotalsBetween(start: LocalDate, end: LocalDate): Flow<List<DateTotal>>
+
+    @Query("SELECT COUNT(*) FROM food_entry WHERE date = :date")
+    suspend fun countForDate(date: LocalDate): Int
+
+    @Insert suspend fun insertAll(entries: List<FoodEntry>): List<Long>
+    @Update suspend fun update(entry: FoodEntry)
+    @Delete suspend fun delete(entry: FoodEntry)
+
+    @Query("SELECT * FROM food_entry ORDER BY id")
+    suspend fun all(): List<FoodEntry>
+
+    @Query("DELETE FROM food_entry")
+    suspend fun deleteAll()
+}
