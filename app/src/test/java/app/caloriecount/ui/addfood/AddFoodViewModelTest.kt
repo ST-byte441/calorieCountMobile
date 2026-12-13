@@ -162,4 +162,41 @@ class AddFoodViewModelTest {
         assertEquals(EntrySource.MANUAL, e[0].source)
         assertEquals(e, v.lastAdded.value)
     }
+
+    @Test fun reopenStartsFresh() = runTest {
+        val v = vm()
+        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertTrue(v.lastAdded.value.isNotEmpty())
+        v.reset()
+        val s = settle(v) { true }
+        assertEquals(AddFoodMode.Input, s.mode)
+        assertEquals("", s.text)
+        assertEquals("", s.manualCalories)
+        assertNull(s.error)
+        assertTrue(v.lastAdded.value.isEmpty())
+    }
+
+    @Test fun doubleSaveInsertsOnce() = runTest {
+        val v = vm()
+        v.onTextChange("Banana")
+        v.onManualCaloriesChange("105")
+        v.save()
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        advanceUntilIdle()
+        assertEquals(1, entries().size)
+    }
+
+    @Test fun addSuggestionIgnoredOutsideInput() = runTest {
+        val v = vm(FakeEstimator(pizzaLatte))
+        v.onTextChange("pizza")
+        v.estimate()
+        settle(v) { it.mode is AddFoodMode.Review }
+        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+        assertTrue(entries().isEmpty())
+    }
 }

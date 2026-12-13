@@ -24,13 +24,14 @@ fun AddFoodSheet(
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val added by viewModel.lastAdded.collectAsStateWithLifecycle()
+    val close = { viewModel.reset(); onDismiss() }
     LaunchedEffect(s.mode) {
         if (s.mode == AddFoodMode.Saved) {
             if (added.isNotEmpty()) onSuggestionAdded(added)
-            onDismiss()
+            close()
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = close) {
         Column(
             Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),

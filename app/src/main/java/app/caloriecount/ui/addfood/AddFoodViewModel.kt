@@ -58,12 +58,28 @@ class AddFoodViewModel(
     val lastAdded: StateFlow<List<FoodEntry>> = _lastAdded.asStateFlow()
 
     private var suggestJob: Job? = null
+    private var estimateJob: Job? = null
+    private var saving = false
 
     init {
+        loadQuickAdd()
+    }
+
+    private fun loadQuickAdd() {
         viewModelScope.launch {
             val quick = suggestionRepo.quickAdd()
             update { it.copy(quickAdd = quick) }
         }
+    }
+
+    /** Returns to a fresh Input state; call whenever the sheet closes so the next opening starts clean. */
+    fun reset() {
+        suggestJob?.cancel()
+        estimateJob?.cancel()
+        saving = false
+        _lastAdded.value = emptyList()
+        _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false))
+        loadQuickAdd()
     }
 
     private fun compute(s: AddFoodUiState): AddFoodUiState {
@@ -93,7 +109,7 @@ class AddFoodViewModel(
         val st = _state.value
         if (st.mode != AddFoodMode.Input || st.text.isBlank()) return
         update { it.copy(mode = AddFoodMode.Estimating, error = null) }
-        viewModelScope.launch {
+        estimateJob = viewModelScope.launch {
             when (val r = estimator.estimate(st.text.trim())) {
                 is EstimateResult.Success -> update {
                     it.copy(mode = AddFoodMode.Review(r.items.map { i -> ReviewItem(i.name, i.calories.toString()) }))
@@ -124,16 +140,30 @@ class AddFoodViewModel(
             AddFoodMode.Input -> listOf(NewEntry(st.text.trim(), st.manualCalories.trim().toInt())) to EntrySource.MANUAL
             else -> return
         }
+        if (saving) return
+        saving = true
         viewModelScope.launch {
-            days.addEntries(date, items, source)
-            update { it.copy(mode = AddFoodMode.Saved) }
+            try {
+                days.addEntries(date, items, source)
+                update { it.copy(mode = AddFoodMode.Saved) }
+            } catch (e: Throwable) {
+                saving = false
+                throw e
+            }
         }
     }
 
     fun addSuggestion(s: Suggestion) {
+        if (saving || _state.value.mode != AddFoodMode.Input) return
+        saving = true
         viewModelScope.launch {
-            _lastAdded.value = days.addEntries(date, listOf(NewEntry(s.name, s.calories)), EntrySource.MANUAL)
-            update { it.copy(mode = AddFoodMode.Saved) }
+            try {
+                _lastAdded.value = days.addEntries(date, listOf(NewEntry(s.name, s.calories)), EntrySource.MANUAL)
+                update { it.copy(mode = AddFoodMode.Saved) }
+            } catch (e: Throwable) {
+                saving = false
+                throw e
+            }
         }
     }
 
