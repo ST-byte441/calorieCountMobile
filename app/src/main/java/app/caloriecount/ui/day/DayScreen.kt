@@ -20,11 +20,16 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DayScreen(viewModel: DayViewModel, onAddFood: (java.time.LocalDate) -> Unit, modifier: Modifier = Modifier) {
+fun DayScreen(
+    viewModel: DayViewModel,
+    addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (List<FoodEntry>) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
+    var showAdd by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -86,7 +91,7 @@ fun DayScreen(viewModel: DayViewModel, onAddFood: (java.time.LocalDate) -> Unit,
             }
 
             Button(
-                onClick = { if (viewModel.requestAddFood()) onAddFood(s.date) },
+                onClick = { if (viewModel.requestAddFood()) showAdd = true },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("+ Add food") }
         }
@@ -97,10 +102,20 @@ fun DayScreen(viewModel: DayViewModel, onAddFood: (java.time.LocalDate) -> Unit,
             onDismissRequest = viewModel::dismissFastDayConfirm,
             text = { Text("This day is marked as a fast. Adding food will remove the fast mark. Continue?") },
             confirmButton = {
-                TextButton(onClick = { viewModel.confirmAddOnFastDay(); onAddFood(s.date) }) { Text("Continue") }
+                TextButton(onClick = { viewModel.confirmAddOnFastDay(); showAdd = true }) { Text("Continue") }
             },
             dismissButton = { TextButton(onClick = viewModel::dismissFastDayConfirm) { Text("Cancel") } },
         )
+    }
+
+    if (showAdd) {
+        addFoodSheet(s.date, { showAdd = false }) { added ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar("Added", actionLabel = "Undo", withDismissAction = false)
+                if (r == SnackbarResult.ActionPerformed) viewModel.undoAdded(added)
+            }
+        }
     }
 
     editing?.let { e ->

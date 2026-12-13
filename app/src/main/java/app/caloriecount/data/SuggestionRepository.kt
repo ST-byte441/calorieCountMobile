@@ -8,10 +8,10 @@ import app.caloriecount.domain.buildSuggestions
 import app.caloriecount.domain.normalizeName
 import app.caloriecount.domain.toFtsQuery
 
-class SuggestionRepository(db: AppDatabase, private val today: Today) {
+open class SuggestionRepository(db: AppDatabase, private val today: Today) {
     private val dao = db.suggestionDao()
 
-    suspend fun suggest(query: String): List<Suggestion> {
+    open suspend fun suggest(query: String): List<Suggestion> {
         val fts = toFtsQuery(query) ?: return emptyList()
         return buildSuggestions(dao.matchingEntries(fts), dao.hiddenNames().toSet(), query, today.date(), 5)
     }

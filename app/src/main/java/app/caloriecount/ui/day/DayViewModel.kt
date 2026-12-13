@@ -127,4 +127,8 @@ class DayViewModel(
         lastDeleted = null
         viewModelScope.launch { days.restoreEntry(e) }
     }
+
+    fun undoAdded(entries: List<FoodEntry>) {
+        viewModelScope.launch { entries.forEach { days.deleteEntry(it) } }
+    }
 }

@@ -24,6 +24,8 @@ import androidx.navigation.navArgument
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.LifecycleEventObserver
 import app.caloriecount.CalorieApp
+import app.caloriecount.ui.addfood.AddFoodSheet
+import app.caloriecount.ui.addfood.AddFoodViewModel
 import app.caloriecount.ui.day.DayScreen
 import app.caloriecount.ui.day.DayViewModel
 import java.time.LocalDate
@@ -93,5 +95,13 @@ private fun DayDestination(date: LocalDate) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    DayScreen(vm, onAddFood = { /* Task 11 wires the Add Food sheet */ })
+    DayScreen(vm, addFoodSheet = { d, onDismiss, onAdded ->
+        val addVm: AddFoodViewModel = viewModel(
+            key = "add-$d",
+            factory = viewModelFactory {
+                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator) }
+            },
+        )
+        AddFoodSheet(addVm, onDismiss, onAdded)
+    })
 }
