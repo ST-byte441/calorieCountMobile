@@ -32,6 +32,14 @@ import app.caloriecount.ui.trends.TrendsScreen
 import app.caloriecount.ui.trends.TrendsViewModel
 import app.caloriecount.ui.weight.WeightScreen
 import app.caloriecount.ui.weight.WeightViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.settings.AppSettings
+import app.caloriecount.ui.day.BackupFailureBanner
+import app.caloriecount.ui.settings.SettingsScreen
+import app.caloriecount.ui.settings.SettingsViewModel
+import app.caloriecount.ui.settings.shouldShowBackupBanner
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 private const val TODAY = "today"
@@ -51,6 +59,13 @@ fun AppNav() {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    fun openSettings() {
+        nav.navigate(SETTINGS) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -74,10 +89,10 @@ fun AppNav() {
         NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding)) {
             composable(TODAY) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
-                DayDestination(container.today.date())
+                DayDestination(container.today.date(), onFixBackup = ::openSettings)
             }
             composable(DAY, arguments = listOf(navArgument("epochDay") { type = NavType.LongType })) { entry ->
-                DayDestination(LocalDate.ofEpochDay(entry.arguments!!.getLong("epochDay")))
+                DayDestination(LocalDate.ofEpochDay(entry.arguments!!.getLong("epochDay")), onFixBackup = ::openSettings)
             }
             composable(TRENDS) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
@@ -95,13 +110,27 @@ fun AppNav() {
                 )
                 WeightScreen(vm, container.today.date())
             }
-            composable(SETTINGS) { Text("Settings") }
+            composable(SETTINGS) {
+                val container = (LocalContext.current.applicationContext as CalorieApp).container
+                val vm: SettingsViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            SettingsViewModel(
+                                container.goals, container.settings, container.apiKeys, container.backups,
+                                syncBackups = { enabled, hasFolder -> container.scheduler.sync(enabled, hasFolder) },
+                                runBackupNow = { container.scheduler.runNow() },
+                            )
+                        }
+                    },
+                )
+                SettingsScreen(vm, container.today.date())
+            }
         }
     }
 }
 
 @Composable
-private fun DayDestination(date: LocalDate) {
+private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
@@ -113,7 +142,13 @@ private fun DayDestination(date: LocalDate) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    DayScreen(vm, addFoodSheet = { d, onDismiss, onAdded ->
+    val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+    val scope = rememberCoroutineScope()
+    DayScreen(vm, backupBanner = {
+        if (shouldShowBackupBanner(appSettings)) {
+            BackupFailureBanner(onFix = onFixBackup, onDismiss = { scope.launch { container.settings.dismissBackupBanner() } })
+        }
+    }, addFoodSheet = { d, onDismiss, onAdded ->
         val addVm: AddFoodViewModel = viewModel(
             key = "add-$d",
             factory = viewModelFactory {

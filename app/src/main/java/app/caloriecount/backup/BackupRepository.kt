@@ -21,6 +21,9 @@ data class ImportPreview(
     val lastDate: LocalDate?,
 )
 
+/** Thrown by [BackupRepository.replaceAll] when the database was replaced but settings could not be restored. */
+class SettingsRestoreException(cause: Throwable) : Exception(cause)
+
 class BackupRepository(private val db: AppDatabase, private val settings: SettingsStore) {
 
     suspend fun snapshot(now: Instant): BackupFile {
@@ -71,7 +74,13 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.goalDao().insertAll(file.goals.map { CalorieGoal(LocalDate.parse(it.effectiveFrom), it.calories) })
             db.suggestionDao().insertAllHidden(file.hiddenSuggestions.map { HiddenSuggestion(it) })
         }
-        settings.setGoalWeight(file.settings.goalWeightLb)
-        settings.setAutoBackupEnabled(file.settings.autoBackupEnabled)
+        try {
+            settings.setGoalWeight(file.settings.goalWeightLb)
+            settings.setAutoBackupEnabled(file.settings.autoBackupEnabled)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw SettingsRestoreException(e)
+        }
     }
 }

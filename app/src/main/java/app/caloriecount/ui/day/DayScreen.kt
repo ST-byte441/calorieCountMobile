@@ -24,6 +24,7 @@ fun DayScreen(
     viewModel: DayViewModel,
     addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (List<FoodEntry>) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    backupBanner: @Composable () -> Unit = {},
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -43,6 +44,7 @@ fun DayScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            backupBanner()
             val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
             Text(
                 if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
@@ -138,5 +140,21 @@ fun DayScreen(
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+fun BackupFailureBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Automatic backup failed: choose the folder again.", color = MaterialTheme.colorScheme.onErrorContainer)
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+                TextButton(onClick = onFix) { Text("Fix") }
+            }
+        }
     }
 }

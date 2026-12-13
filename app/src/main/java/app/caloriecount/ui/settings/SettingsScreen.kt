@@ -1,0 +1,169 @@
+package app.caloriecount.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.backup.backupFileName
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+
+@Composable
+fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val goal by vm.currentGoal.collectAsStateWithLifecycle()
+    val goalError by vm.goalError.collectAsStateWithLifecycle()
+    val goalWeightError by vm.goalWeightError.collectAsStateWithLifecycle()
+    val apiKeyLabel by vm.apiKeyLabel.collectAsStateWithLifecycle()
+    val importState by vm.importState.collectAsStateWithLifecycle()
+    val exportMessage by vm.exportMessage.collectAsStateWithLifecycle()
+
+    var goalText by remember(goal) { mutableStateOf(goal.toString()) }
+    var goalWeightText by remember(settings.goalWeightLb) {
+        mutableStateOf(settings.goalWeightLb?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "")
+    }
+    var editingKey by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val out = try { context.contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { null }
+            if (out == null) vm.reportExportFailure() else out.use { vm.exportTo(it) }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }
+                }
+            } catch (e: Exception) { null }
+            vm.onImportFileRead(text ?: "")
+        }
+    }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val ok = try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                true
+            } catch (e: SecurityException) { false }
+            if (ok) vm.onFolderChosen(uri.toString())
+        }
+    }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Settings", style = MaterialTheme.typography.titleLarge)
+
+        OutlinedTextField(
+            goalText, { goalText = it }, label = { Text("Daily goal (Calories)") }, singleLine = true,
+            isError = goalError != null, supportingText = { goalError?.let { Text(it) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(onClick = { vm.setGoal(goalText) }) { Text("Save goal") }
+
+        OutlinedTextField(
+            goalWeightText, { goalWeightText = it }, label = { Text("Goal weight (lb, optional)") }, singleLine = true,
+            isError = goalWeightError != null, supportingText = { goalWeightError?.let { Text(it) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(onClick = { vm.setGoalWeight(goalWeightText) }) { Text("Save goal weight") }
+
+        HorizontalDivider()
+        Text("Anthropic API key", style = MaterialTheme.typography.titleMedium)
+        val label = apiKeyLabel
+        if (label != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.weight(1f))
+                TextButton(onClick = { editingKey = true }) { Text("Change") }
+                TextButton(onClick = vm::clearApiKey) { Text("Remove") }
+            }
+        } else {
+            OutlinedButton(onClick = { editingKey = true }) { Text("Add API key") }
+        }
+
+        HorizontalDivider()
+        Text("Backup", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { exportLauncher.launch(backupFileName(today, auto = false)) }) { Text("Export now") }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Import") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Automatic backup", Modifier.weight(1f))
+            Switch(settings.autoBackupEnabled, vm::setAutoBackup)
+        }
+        OutlinedButton(onClick = { folderLauncher.launch(null) }) { Text("Backup folder") }
+        Text(
+            lastBackupText(settings, ZoneId.systemDefault()),
+            color = if (settings.lastBackupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        exportMessage?.let { Text(it) }
+    }
+
+    if (editingKey) {
+        var key by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { editingKey = false },
+            title = { Text("API key") },
+            text = { OutlinedTextField(key, { key = it }, label = { Text("Anthropic API key") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = { vm.saveApiKey(key); editingKey = false }, enabled = key.isNotBlank()) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingKey = false }) { Text("Cancel") } },
+        )
+    }
+
+    when (val s = importState) {
+        ImportState.Idle -> Unit
+        is ImportState.Confirm -> AlertDialog(
+            onDismissRequest = vm::cancelImport,
+            title = { Text("Import backup?") },
+            text = { Text(s.text) },
+            confirmButton = { TextButton(onClick = vm::confirmImport) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = vm::cancelImport) { Text("Cancel") } },
+        )
+        is ImportState.Message -> AlertDialog(
+            onDismissRequest = vm::dismissImportMessage,
+            text = { Text(s.text) },
+            confirmButton = { TextButton(onClick = vm::dismissImportMessage) { Text("OK") } },
+        )
+    }
+}
