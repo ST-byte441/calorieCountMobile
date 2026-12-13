@@ -44,6 +44,7 @@ class AnthropicCalorieEstimatorTest {
         assertEquals("/v1/messages", req.path)
         assertEquals("test-key", req.getHeader("x-api-key"))
         assertEquals(null, req.getHeader("Authorization"))
+        assertTrue(!req.getHeader("anthropic-version").isNullOrBlank())
         val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("claude-haiku-5-5", body["model"]!!.jsonPrimitive.content)
         val oc = body["output_config"]!!.jsonObject
@@ -84,6 +85,11 @@ class AnthropicCalorieEstimatorTest {
 
     @Test fun nonJsonTextIsBadResponse() {
         server.enqueue(reply("sorry, no"))
+        assertEquals(EstimateResult.Failure(EstimateError.BAD_RESPONSE), run())
+    }
+
+    @Test fun nonMessageJsonBodyIsBadResponse() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<html>login</html>"))
         assertEquals(EstimateResult.Failure(EstimateError.BAD_RESPONSE), run())
     }
 

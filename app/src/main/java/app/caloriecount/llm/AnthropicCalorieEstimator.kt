@@ -3,6 +3,7 @@ package app.caloriecount.llm
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
+import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.PermissionDeniedException
@@ -83,6 +84,8 @@ class AnthropicCalorieEstimator(
                 EstimateResult.Failure(EstimateError.NETWORK)
             } catch (e: AnthropicServiceException) {
                 EstimateResult.Failure(EstimateError.SERVER)
+            } catch (e: AnthropicException) {
+                bad()
             }
         }
     }
