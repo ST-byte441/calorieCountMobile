@@ -194,9 +194,42 @@ class AddFoodViewModelTest {
         v.estimate()
         settle(v) { it.mode is AddFoodMode.Review }
         v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
-        advanceUntilIdle()
-        Thread.sleep(200)
-        advanceUntilIdle()
+        advanceUntilIdle() // addSuggestion is a synchronous no-op here: nothing was launched
         assertTrue(entries().isEmpty())
+    }
+
+    @Test fun resetDuringSaveStaysFresh() = runTest {
+        val v = vm()
+        v.onTextChange("Banana")
+        v.onManualCaloriesChange("105")
+        v.save()
+        v.reset() // sheet closed before the (not yet started) save coroutine ran
+        val deadline = System.currentTimeMillis() + 10_000
+        while (entries().isEmpty() && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle()
+            Thread.sleep(10)
+        }
+        repeat(5) { advanceUntilIdle(); Thread.sleep(10) }
+        assertEquals(1, entries().size)
+        val s = v.state.value
+        assertEquals(AddFoodMode.Input, s.mode)
+        assertEquals("", s.text)
+        assertEquals("", s.manualCalories)
+        assertTrue(v.lastAdded.value.isEmpty())
+    }
+
+    @Test fun resetDuringSuggestionAddKeepsLastAddedEmpty() = runTest {
+        val v = vm()
+        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.reset()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (entries().isEmpty() && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle()
+            Thread.sleep(10)
+        }
+        repeat(5) { advanceUntilIdle(); Thread.sleep(10) }
+        assertEquals(1, entries().size)
+        assertEquals(AddFoodMode.Input, v.state.value.mode)
+        assertTrue(v.lastAdded.value.isEmpty())
     }
 }

@@ -60,15 +60,17 @@ class AddFoodViewModel(
     private var suggestJob: Job? = null
     private var estimateJob: Job? = null
     private var saving = false
+    private var generation = 0
 
     init {
         loadQuickAdd()
     }
 
     private fun loadQuickAdd() {
+        val gen = generation
         viewModelScope.launch {
             val quick = suggestionRepo.quickAdd()
-            update { it.copy(quickAdd = quick) }
+            if (gen == generation) update { it.copy(quickAdd = quick) }
         }
     }
 
@@ -76,6 +78,7 @@ class AddFoodViewModel(
     fun reset() {
         suggestJob?.cancel()
         estimateJob?.cancel()
+        generation++
         saving = false
         _lastAdded.value = emptyList()
         _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false))
@@ -142,12 +145,14 @@ class AddFoodViewModel(
         }
         if (saving) return
         saving = true
+        val gen = generation
         viewModelScope.launch {
             try {
                 days.addEntries(date, items, source)
-                update { it.copy(mode = AddFoodMode.Saved) }
+                // Entries stay saved even if the sheet was reset meanwhile; only touch state for the same opening.
+                if (gen == generation) update { it.copy(mode = AddFoodMode.Saved) }
             } catch (e: Throwable) {
-                saving = false
+                if (gen == generation) saving = false
                 throw e
             }
         }
@@ -156,12 +161,16 @@ class AddFoodViewModel(
     fun addSuggestion(s: Suggestion) {
         if (saving || _state.value.mode != AddFoodMode.Input) return
         saving = true
+        val gen = generation
         viewModelScope.launch {
             try {
-                _lastAdded.value = days.addEntries(date, listOf(NewEntry(s.name, s.calories)), EntrySource.MANUAL)
-                update { it.copy(mode = AddFoodMode.Saved) }
+                val added = days.addEntries(date, listOf(NewEntry(s.name, s.calories)), EntrySource.MANUAL)
+                if (gen == generation) {
+                    _lastAdded.value = added
+                    update { it.copy(mode = AddFoodMode.Saved) }
+                }
             } catch (e: Throwable) {
-                saving = false
+                if (gen == generation) saving = false
                 throw e
             }
         }
