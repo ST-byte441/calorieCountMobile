@@ -31,11 +31,11 @@ class GoalRepositoryTest {
 
     @After fun tearDown() { db.close() }
 
-    @Test fun setGoalTwiceSameDayKeepsOneRow() = runTest {
+    @Test fun setGoalTwiceSameDayKeepsOneRowForToday() = runTest {
         val g = GoalRepository(db, today)
         g.setGoal(1800)
         g.setGoal(1700)
-        assertEquals(listOf(CalorieGoal(dec12, 1700)), g.observeGoals().first())
+        assertEquals(listOf(CalorieGoal(LocalDate.of(1970, 1, 1), 2000), CalorieGoal(dec12, 1700)), g.observeGoals().first())
         assertEquals(1700, g.observeCurrentGoal().first())
     }
 
@@ -52,5 +52,14 @@ class GoalRepositoryTest {
         val week = DayRepository(db, today).observeSummaries(Period(dec7, LocalDate.of(2026, 12, 13))).first()
         assertEquals(2000, week.first { it.date == dec7 }.goal)
         assertEquals(1500, week.first { it.date == dec12 }.goal)
+    }
+
+    @Test fun firstGoalChangeKeepsEarlierDaysAtDefault() = runTest {
+        val repo = DayRepository(db, today)
+        for (d in 7..11) repo.addEntries(LocalDate.of(2026, 12, d), listOf(NewEntry("Food", 1500)), EntrySource.MANUAL)
+        GoalRepository(db, today).setGoal(1800)
+        val week = repo.observeSummaries(Period(dec7, LocalDate.of(2026, 12, 13))).first()
+        for (d in 7..11) assertEquals(2000, week.first { it.date == LocalDate.of(2026, 12, d) }.goal)
+        assertEquals(1800, week.first { it.date == dec12 }.goal)
     }
 }
