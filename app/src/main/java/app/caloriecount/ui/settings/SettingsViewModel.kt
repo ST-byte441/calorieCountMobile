@@ -113,6 +113,8 @@ class SettingsViewModel(
 
     fun reportExportFailure() { _exportMessage.value = "Export failed. Nothing was saved." }
 
+    fun reportFolderFailure() { _exportMessage.value = "Couldn't get access to that folder. Choose another folder." }
+
     fun clearExportMessage() { _exportMessage.value = null }
 
     fun onImportFileRead(text: String) {
@@ -129,6 +131,7 @@ class SettingsViewModel(
 
     fun confirmImport() {
         val confirm = _importState.value as? ImportState.Confirm ?: return
+        _importState.value = ImportState.Importing
         viewModelScope.launch {
             _importState.value = try {
                 backups.replaceAll(confirm.file)
@@ -138,6 +141,8 @@ class SettingsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SettingsRestoreException) {
+                val hasFolder = try { settingsStore.settings.first().backupFolderUri != null } catch (_: Exception) { false }
+                try { syncBackups(settingsStore.settings.first().autoBackupEnabled, hasFolder) } catch (_: Exception) { }
                 ImportState.Message("Import finished, but some settings could not be restored.")
             } catch (e: Exception) {
                 ImportState.Message("Import failed. Nothing was changed.")

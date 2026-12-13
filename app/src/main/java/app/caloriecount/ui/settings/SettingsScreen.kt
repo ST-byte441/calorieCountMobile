@@ -81,7 +81,7 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
                 )
                 true
             } catch (e: SecurityException) { false }
-            if (ok) vm.onFolderChosen(uri.toString())
+            if (ok) vm.onFolderChosen(uri.toString()) else vm.reportFolderFailure()
         }
     }
 
@@ -135,6 +135,7 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
             lastBackupText(settings, ZoneId.systemDefault()),
             color = if (settings.lastBackupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
+        settings.lastBackupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         exportMessage?.let { Text(it) }
     }
 
@@ -152,7 +153,7 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
     }
 
     when (val s = importState) {
-        ImportState.Idle -> Unit
+        ImportState.Idle, ImportState.Importing -> Unit
         is ImportState.Confirm -> AlertDialog(
             onDismissRequest = vm::cancelImport,
             title = { Text("Import backup?") },

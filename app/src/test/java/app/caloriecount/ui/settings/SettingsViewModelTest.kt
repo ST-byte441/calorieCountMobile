@@ -128,6 +128,18 @@ class SettingsViewModelTest {
         assertEquals(1, db.foodDao().all().size)
     }
 
+    @Test fun doubleConfirmImportRunsOnce() = runTest {
+        seedFood()
+        val text = BackupCodec.encode(backups.snapshot(Instant.parse("2026-12-12T10:00:00Z")))
+        val vm = vm()
+        vm.onImportFileRead(text)
+        vm.confirmImport()
+        vm.confirmImport()
+        vm.importState.await { it is ImportState.Message }
+        withContext(Dispatchers.Default) { kotlinx.coroutines.delay(500) } // let a (wrongly) second import finish
+        assertEquals(1, syncs.size)
+    }
+
     @Test fun goalValidation() = runTest {
         val vm = vm()
         assertTrue(vm.setGoal("1800"))

@@ -35,6 +35,7 @@ fun previewText(p: ImportPreview): String {
 sealed interface ImportState {
     data object Idle : ImportState
     data class Confirm(val file: BackupFile, val text: String) : ImportState
+    data object Importing : ImportState
     data class Message(val text: String) : ImportState
 }
 
