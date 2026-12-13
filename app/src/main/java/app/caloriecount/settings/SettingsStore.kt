@@ -1,0 +1,77 @@
+package app.caloriecount.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+
+data class AppSettings(
+    val goalWeightLb: Double? = null,
+    val autoBackupEnabled: Boolean = true,
+    val backupFolderUri: String? = null,
+    val lastBackupAt: Instant? = null,
+    val lastBackupError: String? = null,
+    val backupBannerDismissed: Boolean = false,
+)
+
+/** DataStore file name; backup rules reference datastore/settings.preferences_pb. */
+const val SETTINGS_DATASTORE_NAME = "settings"
+
+class SettingsStore(private val dataStore: DataStore<Preferences>) {
+    val settings: Flow<AppSettings> = dataStore.data.map { p ->
+        AppSettings(
+            goalWeightLb = p[GOAL_WEIGHT],
+            autoBackupEnabled = p[AUTO_BACKUP] ?: true,
+            backupFolderUri = p[FOLDER_URI],
+            lastBackupAt = p[LAST_BACKUP_AT]?.let(Instant::ofEpochMilli),
+            lastBackupError = p[LAST_ERROR],
+            backupBannerDismissed = p[BANNER_DISMISSED] ?: false,
+        )
+    }
+
+    suspend fun setGoalWeight(lb: Double?) {
+        dataStore.edit { if (lb == null) it.remove(GOAL_WEIGHT) else it[GOAL_WEIGHT] = lb }
+    }
+
+    suspend fun setAutoBackupEnabled(on: Boolean) {
+        dataStore.edit { it[AUTO_BACKUP] = on }
+    }
+
+    suspend fun setBackupFolder(uri: String?) {
+        dataStore.edit { if (uri == null) it.remove(FOLDER_URI) else it[FOLDER_URI] = uri }
+    }
+
+    suspend fun recordBackupSuccess(at: Instant) {
+        dataStore.edit {
+            it[LAST_BACKUP_AT] = at.toEpochMilli()
+            it.remove(LAST_ERROR)
+            it[BANNER_DISMISSED] = false
+        }
+    }
+
+    suspend fun recordBackupFailure(message: String) {
+        dataStore.edit {
+            it[LAST_ERROR] = message
+            it[BANNER_DISMISSED] = false
+        }
+    }
+
+    suspend fun dismissBackupBanner() {
+        dataStore.edit { it[BANNER_DISMISSED] = true }
+    }
+
+    private companion object {
+        val GOAL_WEIGHT = doublePreferencesKey("goal_weight_lb")
+        val AUTO_BACKUP = booleanPreferencesKey("auto_backup_enabled")
+        val FOLDER_URI = stringPreferencesKey("backup_folder_uri")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val LAST_ERROR = stringPreferencesKey("last_backup_error")
+        val BANNER_DISMISSED = booleanPreferencesKey("backup_banner_dismissed")
+    }
+}
