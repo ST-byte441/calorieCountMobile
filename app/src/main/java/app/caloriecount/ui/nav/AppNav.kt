@@ -28,6 +28,8 @@ import app.caloriecount.ui.addfood.AddFoodSheet
 import app.caloriecount.ui.addfood.AddFoodViewModel
 import app.caloriecount.ui.day.DayScreen
 import app.caloriecount.ui.day.DayViewModel
+import app.caloriecount.ui.trends.TrendsScreen
+import app.caloriecount.ui.trends.TrendsViewModel
 import app.caloriecount.ui.weight.WeightScreen
 import app.caloriecount.ui.weight.WeightViewModel
 import java.time.LocalDate
@@ -77,7 +79,15 @@ fun AppNav() {
             composable(DAY, arguments = listOf(navArgument("epochDay") { type = NavType.LongType })) { entry ->
                 DayDestination(LocalDate.ofEpochDay(entry.arguments!!.getLong("epochDay")))
             }
-            composable(TRENDS) { Text("Trends") }
+            composable(TRENDS) {
+                val container = (LocalContext.current.applicationContext as CalorieApp).container
+                val vm: TrendsViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { TrendsViewModel(container.days, container.weights, container.settings, container.today) }
+                    },
+                )
+                TrendsScreen(vm, onOpenDay = { nav.navigate(dayRoute(it)) })
+            }
             composable(WEIGHT) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
                 val vm: WeightViewModel = viewModel(

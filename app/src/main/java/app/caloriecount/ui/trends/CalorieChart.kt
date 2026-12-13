@@ -1,0 +1,128 @@
+package app.caloriecount.ui.trends
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
+import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
+import com.patrykandpatrick.vico.compose.cartesian.data.columnSeries
+import com.patrykandpatrick.vico.compose.cartesian.data.lineSeries
+import com.patrykandpatrick.vico.compose.cartesian.layer.ColumnCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
+import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarker
+import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerController
+import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerVisibilityListener
+import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.common.Fill
+import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
+import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val weekdayFmt = DateTimeFormatter.ofPattern("EEE", Locale.US)
+private val dayFmt = DateTimeFormatter.ofPattern("d", Locale.US)
+private val monthDayFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
+
+/**
+ * Calorie bars (one stacked series per [BarKind] so each kind gets its own color) plus a dashed
+ * per-day goal line. Tapping a bar calls [onDayClick] with that day's date.
+ */
+@Composable
+fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+    if (bars.isEmpty()) return
+    val maxY = maxOf(bars.maxOf { maxOf(it.calories, it.goal) }, 1).toDouble()
+    val fastMark = maxY * 0.07
+    val missingMark = maxY * 0.03
+
+    val producer = remember { CartesianChartModelProducer() }
+    LaunchedEffect(bars) {
+        producer.runTransaction {
+            columnSeries {
+                series(bars.map { if (it.kind == BarKind.NORMAL) it.calories else 0 })
+                series(bars.map { if (it.kind == BarKind.OVER) it.calories else 0 })
+                series(bars.map { if (it.kind == BarKind.FAST) fastMark else 0.0 })
+                series(bars.map { if (it.kind == BarKind.MISSING) missingMark else 0.0 })
+            }
+            lineSeries { series(bars.map { it.goal }) }
+        }
+    }
+
+    val colors = MaterialTheme.colorScheme
+    val columnLayer = rememberColumnCartesianLayer(
+        columnProvider = ColumnCartesianLayer.ColumnProvider.series(
+            rememberLineComponent(fill = Fill(colors.primary), thickness = 12.dp),
+            rememberLineComponent(fill = Fill(colors.error), thickness = 12.dp),
+            rememberLineComponent(fill = Fill(colors.tertiary), thickness = 12.dp),
+            rememberLineComponent(fill = Fill(colors.outlineVariant), thickness = 12.dp),
+        ),
+        mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
+        dataLabel = rememberTextComponent(style = TextStyle(color = colors.tertiary)),
+        dataLabelValueFormatter = CartesianValueFormatter { _, value, _ -> if (value == fastMark) "F" else "" },
+    )
+    val goalLayer = rememberLineCartesianLayer(
+        lineProvider = LineCartesianLayer.LineProvider.series(
+            LineCartesianLayer.rememberLine(
+                fill = LineCartesianLayer.LineFill.single(Fill(colors.onSurfaceVariant)),
+                stroke = LineCartesianLayer.LineStroke.Dashed(thickness = 1.5.dp, dashLength = 6.dp, gapLength = 4.dp),
+            ),
+        ),
+    )
+
+    val spacing = when {
+        bars.size <= 7 -> 1
+        bars.size <= 31 -> 5
+        else -> 14
+    }
+    val labelFormatter = CartesianValueFormatter { _, x, _ ->
+        val d = bars.getOrNull(x.toInt())?.date
+        when {
+            d == null -> ""
+            bars.size <= 7 -> weekdayFmt.format(d)
+            bars.size <= 31 -> dayFmt.format(d)
+            else -> monthDayFmt.format(d)
+        }
+    }
+
+    val clicked = rememberUpdatedState(onDayClick)
+    val barsNow = rememberUpdatedState(bars)
+    val marker = remember { object : CartesianMarker {} }
+    val listener = remember {
+        object : CartesianMarkerVisibilityListener {
+            override fun onShown(marker: CartesianMarker, targets: List<CartesianMarker.Target>) {
+                val t = targets.firstOrNull() ?: return
+                barsNow.value.getOrNull(t.x.toInt())?.let { clicked.value(it.date) }
+            }
+        }
+    }
+
+    val chart = rememberCartesianChart(
+        columnLayer,
+        goalLayer,
+        startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
+        bottomAxis = HorizontalAxis.rememberBottom(
+            valueFormatter = labelFormatter,
+            itemPlacer = HorizontalAxis.ItemPlacer.aligned(spacing = { spacing }),
+        ),
+        marker = marker,
+        markerVisibilityListener = listener,
+        markerController = CartesianMarkerController.rememberToggleOnTap(),
+    )
+    Box(modifier.fillMaxWidth().height(220.dp)) {
+        CartesianChartHost(chart = chart, modelProducer = producer)
+    }
+}
