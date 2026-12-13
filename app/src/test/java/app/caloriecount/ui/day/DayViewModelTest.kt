@@ -19,6 +19,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -46,11 +48,15 @@ class DayViewModelTest {
     }
 
     @After fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        Thread.sleep(50)
         db.close()
         Dispatchers.resetMain()
     }
 
-    private fun vm(date: LocalDate = dec12) = DayViewModel(repo, today, date)
+    private val created = mutableListOf<DayViewModel>()
+
+    private fun vm(date: LocalDate = dec12) = DayViewModel(repo, today, date).also { created += it }
 
     private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }

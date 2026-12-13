@@ -22,6 +22,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,15 +47,19 @@ class TrendsViewModelTest {
     }
 
     @After fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        Thread.sleep(50)
         db.close()
         file.delete()
         Dispatchers.resetMain()
     }
 
+    private val created = mutableListOf<TrendsViewModel>()
+
     private fun vm() = TrendsViewModel(
         DayRepository(db, today), WeightRepository(db),
         SettingsStore(PreferenceDataStoreFactory.create { file }), today,
-    )
+    ).also { created += it }
 
     private suspend fun TrendsViewModel.await(p: (TrendsUiState) -> Boolean) =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }

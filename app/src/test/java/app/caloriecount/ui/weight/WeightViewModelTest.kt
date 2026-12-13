@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -30,6 +32,9 @@ class WeightViewModelTest {
     private val dec11 = LocalDate.of(2026, 12, 11)
     private val dec12 = LocalDate.of(2026, 12, 12)
 
+    private val created = mutableListOf<WeightViewModel>()
+    private fun vm() = WeightViewModel(WeightRepository(db)).also { created += it }
+
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java)
@@ -37,6 +42,8 @@ class WeightViewModelTest {
     }
 
     @After fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        Thread.sleep(50)
         db.close()
         Dispatchers.resetMain()
     }
@@ -52,20 +59,20 @@ class WeightViewModelTest {
     }
 
     @Test fun logSameDateReplaces() = runTest {
-        val vm = WeightViewModel(WeightRepository(db))
+        val vm = vm()
         assertTrue(vm.log("180", dec12))
         assertTrue(vm.log("179,2", dec12))
         assertEquals(listOf(WeightEntry(dec12, 179.2)), vm.await { it.size == 1 && it[0].weightLb == 179.2 })
     }
 
     @Test fun invalidInputLogsNothing() = runTest {
-        val vm = WeightViewModel(WeightRepository(db))
+        val vm = vm()
         assertFalse(vm.log("abc", dec12))
         assertTrue(vm.entries.value.isEmpty())
     }
 
     @Test fun entriesNewestFirst() = runTest {
-        val vm = WeightViewModel(WeightRepository(db))
+        val vm = vm()
         vm.log("181", dec11)
         vm.log("180", dec12)
         assertEquals(listOf(dec12, dec11), vm.await { it.size == 2 }.map { it.date })
