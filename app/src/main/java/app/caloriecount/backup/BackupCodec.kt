@@ -1,0 +1,73 @@
+package app.caloriecount.backup
+
+import app.caloriecount.data.db.EntrySource
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import java.time.Instant
+import java.time.LocalDate
+
+sealed interface DecodeResult {
+    data class Ok(val file: BackupFile) : DecodeResult
+    data object Invalid : DecodeResult
+    data object NewerVersion : DecodeResult
+}
+
+fun backupFileName(date: LocalDate, auto: Boolean): String =
+    "calorie-tracker-${if (auto) "auto" else "backup"}-$date.json"
+
+object BackupCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun encode(file: BackupFile): String = json.encodeToString(BackupFile.serializer(), file)
+
+    fun decode(text: String): DecodeResult = try {
+        val root = json.parseToJsonElement(text) as? JsonObject ?: return DecodeResult.Invalid
+        val version = (root["formatVersion"] as? JsonPrimitive)?.int ?: return DecodeResult.Invalid
+        when {
+            version > BACKUP_FORMAT_VERSION -> DecodeResult.NewerVersion
+            version < 1 -> DecodeResult.Invalid
+            else -> {
+                val file = json.decodeFromJsonElement(BackupFile.serializer(), root)
+                if (isValid(file)) DecodeResult.Ok(file) else DecodeResult.Invalid
+            }
+        }
+    } catch (e: IllegalArgumentException) { // SerializationException and NumberFormatException are subtypes
+        DecodeResult.Invalid
+    } catch (e: java.time.DateTimeException) {
+        DecodeResult.Invalid
+    }
+
+    private fun isValid(f: BackupFile): Boolean {
+        val entryDates = f.foodEntries.map { LocalDate.parse(it.date) }.toSet()
+        if (f.foodEntries.any { it.calories < 0 }) return false
+        f.foodEntries.forEach {
+            Instant.parse(it.createdAt)
+            EntrySource.valueOf(it.source)
+        }
+        if (f.foodEntries.map { it.id }.toSet().size != f.foodEntries.size) return false
+        Instant.parse(f.exportedAt)
+
+        val fastDates = f.fastDays.map { LocalDate.parse(it) }
+        if (fastDates.toSet().size != fastDates.size) return false
+        if (fastDates.any { it in entryDates }) return false
+
+        val weightDates = f.weights.map { LocalDate.parse(it.date) }
+        if (weightDates.toSet().size != weightDates.size) return false
+        if (f.weights.any { it.weightLb !in 50.0..1000.0 }) return false
+
+        val goalDates = f.goals.map { LocalDate.parse(it.effectiveFrom) }
+        if (goalDates.toSet().size != goalDates.size) return false
+        if (f.goals.any { it.calories < 0 }) return false
+
+        val gw = f.settings.goalWeightLb
+        if (gw != null && !(gw.isFinite() && gw > 0)) return false
+        return true
+    }
+}

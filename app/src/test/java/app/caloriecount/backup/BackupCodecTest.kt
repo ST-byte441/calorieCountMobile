@@ -1,0 +1,71 @@
+package app.caloriecount.backup
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class BackupCodecTest {
+    private fun file(
+        version: Int = 1,
+        entries: List<FoodEntryDto> = listOf(FoodEntryDto(1, "2026-12-10", "Toast", 200, "MANUAL", "2026-12-10T08:00:00Z")),
+        fasts: List<String> = emptyList(),
+        weights: List<WeightDto> = emptyList(),
+        goals: List<GoalDto> = emptyList(),
+    ) = BackupFile(version, "2026-12-12T10:00:00Z", entries, fasts, weights, goals, emptyList(), SettingsDto(175.0, true))
+
+    @Test fun encodeDecodeRoundTrip() {
+        val f = file(weights = listOf(WeightDto("2026-12-01", 180.5)), goals = listOf(GoalDto("2026-01-01", 2000)))
+        assertEquals(DecodeResult.Ok(f), BackupCodec.decode(BackupCodec.encode(f)))
+    }
+
+    @Test fun unknownKeysIgnored() {
+        val text = BackupCodec.encode(file()).replaceFirst("{", "{\"futureField\": [1,2],")
+        assertTrue(BackupCodec.decode(text) is DecodeResult.Ok)
+    }
+
+    @Test fun newerVersionRejected() {
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 2))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 2, "somethingNew": true}"""))
+    }
+
+    @Test fun invalidInputs() {
+        val good = BackupCodec.encode(file())
+        val bad = listOf(
+            good.take(good.length / 2),
+            "\"hello\"",
+            "",
+            "[]",
+            """{"formatVersion": 1}""",
+            BackupCodec.encode(file(version = 0)),
+            BackupCodec.encode(file(weights = listOf(WeightDto("2026-12-01", 180.0), WeightDto("2026-12-01", 181.0)))),
+            BackupCodec.encode(file(fasts = listOf("2026-12-10"))),
+            BackupCodec.encode(file(fasts = listOf("2026-12-09", "2026-12-09"))),
+            BackupCodec.encode(file(goals = listOf(GoalDto("2026-01-01", 2000), GoalDto("2026-01-01", 1900)))),
+            BackupCodec.encode(file(entries = listOf(FoodEntryDto(1, "2026-13-40", "x", 1, "MANUAL", "2026-12-10T08:00:00Z")))),
+            BackupCodec.encode(file(entries = listOf(FoodEntryDto(1, "2026-12-10", "x", 1, "MANUAL", "yesterday")))),
+            BackupCodec.encode(file(entries = listOf(FoodEntryDto(1, "2026-12-10", "x", 1, "ROBOT", "2026-12-10T08:00:00Z")))),
+            BackupCodec.encode(file(entries = listOf(FoodEntryDto(1, "2026-12-10", "x", -5, "MANUAL", "2026-12-10T08:00:00Z")))),
+            BackupCodec.encode(file(weights = listOf(WeightDto("2026-12-01", 49.9)))),
+            BackupCodec.encode(file(weights = listOf(WeightDto("2026-12-01", 1000.1)))),
+            BackupCodec.encode(file(entries = listOf(
+                FoodEntryDto(1, "2026-12-10", "x", 1, "MANUAL", "2026-12-10T08:00:00Z"),
+                FoodEntryDto(1, "2026-12-10", "y", 1, "MANUAL", "2026-12-10T08:00:00Z"),
+            ))),
+        )
+        bad.forEachIndexed { i, t -> assertEquals("case $i", DecodeResult.Invalid, BackupCodec.decode(t)) }
+    }
+
+    @Test fun weightBoundsAccepted() {
+        val f = file(weights = listOf(WeightDto("2026-12-01", 50.0), WeightDto("2026-12-02", 1000.0)))
+        assertTrue(BackupCodec.decode(BackupCodec.encode(f)) is DecodeResult.Ok)
+    }
+
+    @Test fun fileNames() {
+        val d = LocalDate.of(2026, 12, 12)
+        assertEquals("calorie-tracker-backup-2026-12-12.json", backupFileName(d, auto = false))
+        assertEquals("calorie-tracker-auto-2026-12-12.json", backupFileName(d, auto = true))
+        assertFalse(backupFileName(d, true).startsWith("calorie-tracker-backup"))
+    }
+}

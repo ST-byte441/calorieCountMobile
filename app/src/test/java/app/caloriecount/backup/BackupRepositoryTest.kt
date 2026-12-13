@@ -1,0 +1,139 @@
+package app.caloriecount.backup
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caloriecount.data.db.*
+import app.caloriecount.settings.KeystoreApiKeyStore
+import app.caloriecount.settings.SecretKeyProvider
+import app.caloriecount.settings.SettingsStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import javax.crypto.KeyGenerator
+
+@RunWith(AndroidJUnit4::class)
+class BackupRepositoryTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val dbs = mutableListOf<AppDatabase>()
+    private val now = Instant.parse("2026-12-12T10:00:00Z")
+
+    private fun newDb() = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+        .allowMainThreadQueries().build().also { dbs += it }
+
+    private fun newSettings(name: String) =
+        SettingsStore(PreferenceDataStoreFactory.create { File(tmp.root, "$name.preferences_pb") })
+
+    @After fun tearDown() { dbs.forEach { it.close() } }
+
+    private suspend fun seed(db: AppDatabase, settings: SettingsStore) {
+        db.foodDao().insertAll(listOf(
+            FoodEntry(1, LocalDate.of(2026, 12, 10), "Toast", 200, EntrySource.MANUAL, Instant.parse("2026-12-10T08:00:00.123Z")),
+            FoodEntry(2, LocalDate.of(2026, 12, 10), "Chicken salad", 450, EntrySource.LLM, Instant.parse("2026-12-10T12:30:00.456Z")),
+            FoodEntry(7, LocalDate.of(2026, 12, 11), "Soup", 300, EntrySource.MANUAL, Instant.parse("2026-12-11T19:00:00Z")),
+        ))
+        db.fastDayDao().insert(FastDay(LocalDate.of(2026, 12, 9)))
+        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 1), 181.4))
+        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 8), 180.2))
+        db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 1, 1), 2000))
+        db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 11, 1), 1800))
+        db.suggestionDao().hide(HiddenSuggestion("soup"))
+        settings.setGoalWeight(175.0)
+        settings.setAutoBackupEnabled(false)
+    }
+
+    @Test fun roundTripIsExact() = runTest {
+        val db1 = newDb(); val s1 = newSettings("a")
+        seed(db1, s1)
+        val first = BackupRepository(db1, s1).snapshot(now)
+        val decoded = BackupCodec.decode(BackupCodec.encode(first))
+        assertTrue(decoded is DecodeResult.Ok)
+
+        val db2 = newDb(); val s2 = newSettings("b")
+        val repo2 = BackupRepository(db2, s2)
+        repo2.replaceAll((decoded as DecodeResult.Ok).file)
+        val second = repo2.snapshot(now.plusSeconds(60))
+        assertEquals(first.copy(exportedAt = ""), second.copy(exportedAt = ""))
+        assertEquals(3, second.foodEntries.size)
+        assertEquals(listOf(1L, 2L, 7L), second.foodEntries.map { it.id })
+        assertEquals(175.0, s2.settings.first().goalWeightLb!!, 0.0)
+        assertFalse(s2.settings.first().autoBackupEnabled)
+    }
+
+    @Test fun replaceAllOverwritesExistingDataAndKeepsDeviceSettings() = runTest {
+        val db = newDb(); val s = newSettings("c")
+        seed(db, s)
+        s.setBackupFolder("content://folder")
+        val repo = BackupRepository(db, s)
+        val empty = BackupFile(1, now.toString(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SettingsDto(null, true))
+        repo.replaceAll(empty)
+        assertEquals(empty, repo.snapshot(now))
+        assertNull(s.settings.first().goalWeightLb)
+        assertEquals("content://folder", s.settings.first().backupFolderUri)
+        // FTS stays in sync after wipe and re-insert
+        assertTrue(db.suggestionDao().matchingEntries("toast*").isEmpty())
+    }
+
+    @Test fun encodeNeverContainsApiKey() = runTest {
+        val prefs = context.getSharedPreferences("test_secure_backup", Context.MODE_PRIVATE)
+        val secret = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keys = KeystoreApiKeyStore(prefs, SecretKeyProvider { secret })
+        keys.set("sk-ant-test-123")
+        val db = newDb(); val s = newSettings("d")
+        seed(db, s)
+        val text = BackupCodec.encode(BackupRepository(db, s).snapshot(now))
+        assertFalse(text.contains("sk-ant-test-123"))
+        val names = Regex("\"([^\"]+)\"\\s*:").findAll(text).map { it.groupValues[1] }.toList()
+        assertTrue(names.isNotEmpty())
+        assertTrue(names.none { it.contains("key", ignoreCase = true) })
+        assertEquals("sk-ant-test-123", keys.get())
+    }
+
+    @Test fun invalidImportLeavesDataUntouched() = runTest {
+        val db = newDb(); val s = newSettings("e")
+        seed(db, s)
+        val repo = BackupRepository(db, s)
+        val before = repo.snapshot(now)
+        val good = BackupCodec.encode(before)
+        val inputs = listOf(
+            good.take(good.length / 2),
+            "\"hello\"",
+            good.replace("\"weights\": [", "\"weights\": [{\"date\":\"2026-12-01\",\"weightLb\":181.4},"),
+            good.replace("\"fastDays\": [\n        \"2026-12-09\"", "\"fastDays\": [\n        \"2026-12-10\""),
+        )
+        inputs.forEachIndexed { i, text ->
+            val r = BackupCodec.decode(text)
+            assertFalse("case $i should not be Ok", r is DecodeResult.Ok)
+            (r as? DecodeResult.Ok)?.let { repo.replaceAll(it.file) }
+        }
+        assertEquals(before, repo.snapshot(now))
+    }
+
+    @Test fun previewCounts() = runTest {
+        val start = LocalDate.of(2026, 3, 3)
+        val end = LocalDate.of(2026, 12, 10)
+        val entries = (0 until 412).map { i ->
+            val date = if (i == 411) end else start.plusDays(i % 200L)
+            FoodEntryDto(i + 1L, date.toString(), "Food $i", 100, "MANUAL", "2026-12-10T08:00:00Z")
+        }
+        val weights = (0 until 58).map { WeightDto(start.plusDays(it * 4L).toString(), 180.0) }
+        val fasts = listOf(250L, 260L, 270L).map { start.plusDays(it).toString() }
+        val file = BackupFile(1, now.toString(), entries, fasts, weights, emptyList(), emptyList(), SettingsDto(null, true))
+        assertEquals(
+            ImportPreview(412, 58, 3, start, end),
+            BackupRepository(newDb(), newSettings("f")).preview(file),
+        )
+        assertTrue(BackupCodec.decode(BackupCodec.encode(file)) is DecodeResult.Ok)
+    }
+}
