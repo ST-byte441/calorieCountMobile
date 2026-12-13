@@ -1,0 +1,73 @@
+package app.caloriecount.ui.weight
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caloriecount.data.WeightRepository
+import app.caloriecount.data.db.AppDatabase
+import app.caloriecount.data.db.WeightEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class WeightViewModelTest {
+    private lateinit var db: AppDatabase
+    private val dec11 = LocalDate.of(2026, 12, 11)
+    private val dec12 = LocalDate.of(2026, 12, 12)
+
+    @Before fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+    }
+
+    @After fun tearDown() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun WeightViewModel.await(p: (List<WeightEntry>) -> Boolean) =
+        withContext(Dispatchers.Default) { withTimeout(10_000) { entries.first(p) } }
+
+    @Test fun parsesInput() {
+        assertEquals(182.0, parseWeightInput("182")!!, 0.0)
+        assertEquals(182.4, parseWeightInput(" 182.4 ")!!, 0.0)
+        assertEquals(182.4, parseWeightInput("182,4")!!, 0.0)
+        for (bad in listOf("", "abc", "0", "1200")) assertNull(bad, parseWeightInput(bad))
+    }
+
+    @Test fun logSameDateReplaces() = runTest {
+        val vm = WeightViewModel(WeightRepository(db))
+        assertTrue(vm.log("180", dec12))
+        assertTrue(vm.log("179,2", dec12))
+        assertEquals(listOf(WeightEntry(dec12, 179.2)), vm.await { it.size == 1 && it[0].weightLb == 179.2 })
+    }
+
+    @Test fun invalidInputLogsNothing() = runTest {
+        val vm = WeightViewModel(WeightRepository(db))
+        assertFalse(vm.log("abc", dec12))
+        assertTrue(vm.entries.value.isEmpty())
+    }
+
+    @Test fun entriesNewestFirst() = runTest {
+        val vm = WeightViewModel(WeightRepository(db))
+        vm.log("181", dec11)
+        vm.log("180", dec12)
+        assertEquals(listOf(dec12, dec11), vm.await { it.size == 2 }.map { it.date })
+    }
+}
