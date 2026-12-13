@@ -14,7 +14,9 @@ import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.llm.EstimateError
 import app.caloriecount.llm.EstimateResult
 import app.caloriecount.llm.EstimatedItem
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -38,9 +40,18 @@ private class FakeEstimator(var result: EstimateResult) : CalorieEstimator {
 
 private class CountingSuggestions(db: AppDatabase, today: Today) : SuggestionRepository(db, today) {
     val queries = mutableListOf<String>()
+    val started = java.util.concurrent.atomic.AtomicInteger()
+    val finished = java.util.concurrent.atomic.AtomicInteger()
+
     override suspend fun suggest(query: String): List<Suggestion> {
         queries += query
-        return super.suggest(query)
+        started.incrementAndGet()
+        try { return super.suggest(query) } finally { finished.incrementAndGet() }
+    }
+
+    override suspend fun quickAdd(): List<Suggestion> {
+        started.incrementAndGet()
+        try { return super.quickAdd() } finally { finished.incrementAndGet() }
     }
 }
 
@@ -54,7 +65,8 @@ class AddFoodViewModelTest {
     private val today = Today { date }
 
     @Before fun setUp() {
-        Dispatchers.setMain(StandardTestDispatcher())
+        main = StandardTestDispatcher()
+        Dispatchers.setMain(main)
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java)
             .allowMainThreadQueries().build()
         days = DayRepository(db, today)
@@ -62,12 +74,21 @@ class AddFoodViewModelTest {
     }
 
     @After fun tearDown() {
+        // Let in-flight Room queries finish and resume on the test Main before it is reset.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (suggestions.started.get() != suggestions.finished.get() && System.currentTimeMillis() < deadline) Thread.sleep(5)
+        Thread.sleep(50)
+        main.scheduler.advanceUntilIdle()
+        created.forEach { it.viewModelScope.cancel() }
         db.close()
         Dispatchers.resetMain()
     }
 
+    private lateinit var main: kotlinx.coroutines.test.TestDispatcher
+    private val created = mutableListOf<AddFoodViewModel>()
+
     private fun vm(est: CalorieEstimator = FakeEstimator(EstimateResult.Success(emptyList()))) =
-        AddFoodViewModel(date, days, suggestions, est)
+        AddFoodViewModel(date, days, suggestions, est).also { created += it }
 
     /** Runs the test dispatcher and waits (real time) for Room's executors until [p] holds. */
     private fun TestScope.settle(v: AddFoodViewModel, p: (AddFoodUiState) -> Boolean): AddFoodUiState {

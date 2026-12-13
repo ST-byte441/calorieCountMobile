@@ -16,7 +16,7 @@ open class SuggestionRepository(db: AppDatabase, private val today: Today) {
         return buildSuggestions(dao.matchingEntries(fts), dao.hiddenNames().toSet(), query, today.date(), 5)
     }
 
-    suspend fun quickAdd(): List<Suggestion> {
+    open suspend fun quickAdd(): List<Suggestion> {
         val now = today.date()
         return buildSuggestions(dao.entriesSince(now.minusDays(90)), dao.hiddenNames().toSet(), null, now, 8)
     }
