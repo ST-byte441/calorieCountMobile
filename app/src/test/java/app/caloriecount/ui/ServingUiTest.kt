@@ -2,18 +2,22 @@ package app.caloriecount.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
 import app.caloriecount.data.NewEntry
@@ -77,5 +81,44 @@ class ServingUiTest {
         rule.onNodeWithText("+ Add food").performClick()
         rule.onNodeWithText("Enter calories").performScrollTo().performClick()
         rule.onNode(hasText("Save") and hasClickAction()).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun button(description: String) = rule.onNodeWithContentDescription(description)
+
+    /** The entry and the day total both show [text]. */
+    private fun awaitTotals(text: String) = rule.waitUntilNodeCount(hasText(text), 2, 10_000)
+
+    @Test fun plusAndMinusChangeTheEntry() {
+        log("Coffee", Serving(5))
+        awaitTotals("5 Cal")
+        button("One more Coffee").performClick()
+        awaitTotals("10 Cal")
+        rule.onNode(hasText("2"), useUnmergedTree = true).assertIsDisplayed()
+        button("One less Coffee").performClick()
+        awaitTotals("5 Cal")
+        rule.onNode(hasText("1"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Edit entry").assertDoesNotExist()
+    }
+
+    @Test fun minusIsDisabledAtOne() {
+        log("Coffee", Serving(5))
+        button("One less Coffee").assertIsNotEnabled()
+        button("One more Coffee").assertIsEnabled()
+    }
+
+    @Test fun plusIsDisabledAtTheCap() {
+        log("Feast", Serving(20000))
+        button("One more Feast").assertIsNotEnabled()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun rowFitsNarrowLargeText() {
+        val name = "Chicken burrito bowl with rice, beans, cheese and guacamole"
+        log(name, Serving(1250, 1.0, 12.5))
+        for (d in listOf("One less $name", "One more $name")) {
+            button(d).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        }
+        rule.onNodeWithText("Delete").assertIsDisplayed()
+        rule.onNode(hasText("12.5"), useUnmergedTree = true).assertIsDisplayed()
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,6 +20,7 @@ import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.serving
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.formatAmount
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
@@ -102,10 +104,17 @@ fun DayScreen(
                 items(s.entries, key = { it.id }) { e ->
                     ListItem(
                         modifier = Modifier.clickable { editing = e },
-                        headlineContent = { Text(e.name) },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${formatCalories(e.calories)} Cal")
+                        headlineContent = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(e.name, Modifier.weight(1f))
+                                Text("${formatCalories(e.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        },
+                        // A second line of its own, so the buttons fit next to long names on narrow screens.
+                        supportingContent = {
+                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AmountStepper(e, onChange = { viewModel.changeAmount(e, it) })
+                                Spacer(Modifier.weight(1f))
                                 TextButton(onClick = {
                                     viewModel.delete(e)
                                     scope.launch {
@@ -166,7 +175,7 @@ fun DayScreen(
             title = { Text("Edit entry") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
                 }
             },
@@ -177,6 +186,22 @@ fun DayScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ArrowButton(
+            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
+        )
+        Text(
+            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
+        )
+        ArrowButton(
+            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
         )
     }
 }
