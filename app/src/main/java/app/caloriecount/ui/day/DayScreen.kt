@@ -44,33 +44,37 @@ fun DayScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            backupBanner()
-            val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-            Text(
-                if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
-                style = MaterialTheme.typography.headlineMedium,
-                color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
-            Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
-            LinearProgressIndicator(
-                progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
-                color = color,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (s.state != DayState.FAST) Text(s.remaining, color = color)
+            // Banners and totals scroll with the list, so they can never push "Add food" off a small screen.
+            LazyColumn(Modifier.weight(1f)) {
+                item {
+                    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        backupBanner()
+                        val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        Text(
+                            if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(
+                            progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
+                            color = color,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (s.state != DayState.FAST) Text(s.remaining, color = color)
 
-            when (s.state) {
-                DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
-                DayState.LOGGED -> Unit
-                else -> {
-                    Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
-                    if (s.state != DayState.FUTURE) {
-                        OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                        when (s.state) {
+                            DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
+                            DayState.LOGGED -> Unit
+                            else -> {
+                                Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
+                                if (s.state != DayState.FUTURE) {
+                                    OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            LazyColumn(Modifier.weight(1f)) {
                 items(s.entries, key = { it.id }) { e ->
                     ListItem(
                         modifier = Modifier.clickable { editing = e },

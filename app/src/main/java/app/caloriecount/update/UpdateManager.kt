@@ -5,11 +5,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -42,6 +46,9 @@ class UpdateManager(
     /** The current check or update. */
     private var job: Job? = null
 
+    /** A cancelled update can take a moment to let go of its file and session; the next one waits for it. */
+    private val updateLock = Mutex()
+
     init {
         scope.launch { installer.events.collect(::onInstallEvent) }
     }
@@ -67,12 +74,14 @@ class UpdateManager(
     fun checkNow() {
         if (isUpdating() || _state.value is UpdateState.Checking) return
         job?.cancel()
+        val known = (_state.value as? UpdateState.Available)?.release
         _state.value = UpdateState.Checking
         job = scope.launch {
             try {
                 check()
             } catch (_: IOException) {
-                _state.value = UpdateState.Failed(null, CHECK_FAILED)
+                _state.value =
+                    if (known != null) UpdateState.Available(known, CHECK_FAILED) else UpdateState.Failed(null, CHECK_FAILED)
             }
         }
     }
@@ -86,7 +95,7 @@ class UpdateManager(
         } ?: return
         job?.cancel()
         _state.value = UpdateState.Downloading(release, 0)
-        job = scope.launch { downloadAndInstall(release) }
+        job = scope.launch { updateLock.withLock { downloadAndInstall(release) } }
     }
 
     /** Continues once the user comes back from allowing installs. */
@@ -99,21 +108,27 @@ class UpdateManager(
     }
 
     fun cancel() {
-        val release = when (val s = _state.value) {
+        val before = _state.value
+        val release = when (val s = before) {
             is UpdateState.Downloading -> s.release
+            is UpdateState.NeedsPermission -> s.release
             is UpdateState.ConfirmInstall -> s.release
             is UpdateState.Installing -> s.release
             else -> return
         }
-        val installing = _state.value !is UpdateState.Downloading
         job?.cancel()
         _state.value = UpdateState.Available(release)
-        if (installing) installer.abandon()
+        if (before is UpdateState.ConfirmInstall || before is UpdateState.Installing) installer.abandon()
     }
 
-    /** Stops offering this version on the Today screen. */
+    /** Stops offering this version on the Today screen, also after it failed. */
     fun dismiss() {
-        val release = (_state.value as? UpdateState.Available)?.release ?: return
+        val release = when (val s = _state.value) {
+            is UpdateState.Available -> s.release
+            is UpdateState.Failed -> s.release
+            else -> null
+        } ?: return
+        _state.value = UpdateState.Available(release)
         scope.launch { try { settings.dismissUpdate(release.version) } catch (_: IOException) { } }
     }
 
@@ -147,9 +162,11 @@ class UpdateManager(
                 _state.update { if (it is UpdateState.Downloading) it.copy(percent = percent) else it }
             }
         } catch (_: BadDownloadException) {
+            currentCoroutineContext().ensureActive() // after cancel() the state is no longer this job's to set
             _state.value = UpdateState.Failed(release, DOWNLOAD_DAMAGED)
             return
         } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
             _state.value = UpdateState.Failed(release, DOWNLOAD_FAILED)
             return
         }
@@ -163,6 +180,7 @@ class UpdateManager(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) { // PackageInstaller also throws SecurityException and IllegalStateException
+            currentCoroutineContext().ensureActive() // cancel() abandons the session, which also ends up here
             _state.value = UpdateState.Failed(release, INSTALL_FAILED)
         }
     }

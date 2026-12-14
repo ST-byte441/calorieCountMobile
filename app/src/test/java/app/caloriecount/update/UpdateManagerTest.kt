@@ -51,7 +51,8 @@ class UpdateManagerTest {
         var abandoned = 0
         override val events = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 8)
         override fun canInstall() = allowed
-        override suspend fun install(apk: File) { failure?.let { throw it }; installed += apk }
+        var onInstall: suspend () -> Unit = {}
+        override suspend fun install(apk: File) { failure?.let { throw it }; installed += apk; onInstall() }
         override fun abandon() { abandoned++ }
     }
 
@@ -170,13 +171,67 @@ class UpdateManagerTest {
         assertEquals(UpdateState.Failed(null, "Couldn't check for updates. Try again later."), m.await<UpdateState.Failed>())
     }
 
-    @Test fun failedCheckNowKeepsKnownUpdateForNextOpen() {
+    @Test fun failedCheckNowKeepsKnownUpdate() {
         val m = offering()
         source.reply = { throw IOException("offline") }
         onMain { m.checkNow() }
-        m.await<UpdateState.Failed>()
-        m.open()
+        assertEquals(
+            UpdateState.Available(release(), "Couldn't check for updates. Try again later."),
+            m.await<UpdateState.Available>(),
+        )
+    }
+
+    @Test fun cancelDuringInstallStaysAvailable() {
+        // Like Android: abandoning the session makes the write in progress fail with IOException.
+        installer.onInstall = {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                while (installer.abandoned == 0) kotlinx.coroutines.delay(5)
+                kotlinx.coroutines.delay(50)
+            }
+            throw IOException("session abandoned")
+        }
+        val m = installing()
+        onMain { m.cancel() }
+        runBlocking { kotlinx.coroutines.delay(400) }
         assertEquals(UpdateState.Available(release()), m.state.value)
+    }
+
+    @Test fun cancelledUpdateFinishesBeforeTheNextStarts() {
+        var running = 0
+        var most = 0
+        installer.onInstall = {
+            most = maxOf(most, ++running)
+            withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(300) }
+            running--
+        }
+        val m = installing()
+        repeat(3) { onMain { m.cancel(); m.update() } }
+        runBlocking { withTimeout(10_000) { while (installer.installed.size < 2) kotlinx.coroutines.delay(5) } }
+        m.await<UpdateState.Installing>()
+        runBlocking { kotlinx.coroutines.delay(500) }
+        assertEquals(1, most)
+        assertEquals(UpdateState.Installing(release()), m.state.value)
+    }
+
+    @Test fun permissionRequestCanBeCancelled() {
+        installer.allowed = false
+        server.enqueue(serve())
+        val m = offering()
+        onMain { m.update() }
+        m.await<UpdateState.NeedsPermission>()
+        onMain { m.cancel() }
+        assertEquals(UpdateState.Available(release()), m.state.value)
+        assertEquals(0, installer.abandoned)
+    }
+
+    @Test fun failureCanBeDismissed() {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val m = offering()
+        onMain { m.update() }
+        m.await<UpdateState.Failed>()
+        onMain { m.dismiss() }
+        assertEquals(UpdateState.Available(release()), m.state.value)
+        runBlocking { withTimeout(5_000) { settings.settings.first { it.dismissedUpdateVersion == "1.2" } } }
     }
 
     @Test fun cachedReleaseSurvivesRestart() {

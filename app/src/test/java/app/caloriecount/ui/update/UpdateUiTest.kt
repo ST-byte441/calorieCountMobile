@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import app.caloriecount.AppContainer
 import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
@@ -27,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,8 +37,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.security.MessageDigest
+import java.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +68,7 @@ class UpdateUiTest {
         Triple(UpdateState.Downloading(release, 40), "Downloading version 1.2… 40%", listOf("Cancel")),
         Triple(
             UpdateState.NeedsPermission(release),
-            "Allow Calorie Tracker to install updates, then come back here.", listOf("Open settings"),
+            "Allow Calorie Tracker to install updates, then come back here.", listOf("Cancel", "Open settings"),
         ),
         Triple(
             UpdateState.ConfirmInstall(release, Intent()),
@@ -71,7 +78,7 @@ class UpdateUiTest {
             UpdateState.Installing(release),
             "Installing version 1.2. The app will close when it's done.", listOf("Cancel"),
         ),
-        Triple(UpdateState.Failed(release, "Broken."), "Broken.", listOf("Try again")),
+        Triple(UpdateState.Failed(release, "Broken."), "Broken.", listOf("Later", "Try again")),
     )
 
     @Test fun bannerVisibility() {
@@ -124,13 +131,25 @@ class UpdateUiTest {
         assertEquals(1, checks)
     }
 
-    @Test fun laterHidesBannerButSettingsStillOffersUpdate() {
+    @Test fun sectionShowsFailedCheckNextToKnownUpdate() {
+        showSection(UpdateState.Available(release, "No luck."))
+        rule.onNodeWithText("No luck.").assertIsDisplayed()
+        assertButtons(listOf("Update"))
+    }
+
+    /** Restarts the app's screen with an updater that finds version 9.9. */
+    private fun launchOfferingUpdate(notes: String = "", apk: ByteArray? = null): UpdateManager {
         val app = rule.activity.application as CalorieApp
         val manager = UpdateManager(
-            source = object : ReleaseSource { override suspend fun latest() = release.copy(version = "9.9") },
+            source = object : ReleaseSource { 
+                override suspend fun latest() = release.copy(
+                    version = "9.9", notes = notes, sizeBytes = apk?.size?.toLong() ?: 1,
+                    sha256 = apk?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { b -> "%02x".format(b) } } ?: "00",
+                )
+            },
             downloader = ApkDownloader(OkHttpClient(), File(tmp.root, "updates")),
             installer = object : ApkInstaller {
-                override fun canInstall() = true
+                override fun canInstall() = false
                 override suspend fun install(apk: File) = Unit
                 override fun abandon() = Unit
                 override val events = MutableSharedFlow<InstallEvent>()
@@ -138,10 +157,45 @@ class UpdateUiTest {
             settings = app.container.settings, installedVersion = "1.1", autoCheckAllowed = true,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
+        runBlocking { // the settings store outlives a single test
+            app.container.settings.dismissUpdate("")
+            app.container.settings.recordUpdateCheck(Instant.EPOCH, null)
+        }
         rule.runOnUiThread { app.container = AppContainer(app, manager) }
         rule.activityRule.scenario.recreate()
 
         rule.waitUntilExactlyOneExists(hasText("Version 9.9 is available"), 10_000)
+        apk?.let { File(tmp.root, "updates").apply { mkdirs() }.resolve("calorieCount-9.9.apk").writeBytes(it) }
+        return manager
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun bannerLeavesAddFoodUsable() = assertAddFoodUsable()
+
+    @Test @Config(qualifiers = "w640dp-h360dp-xhdpi") fun bannerLeavesAddFoodUsableInLandscape() = assertAddFoodUsable()
+
+    private fun assertAddFoodUsable() {
+        launchOfferingUpdate(notes = (1..8).joinToString("\n") { "- Change $it" })
+        rule.onNodeWithText("+ Add food").assertIsDisplayed().assertHeightIsAtLeast(40.dp)
+        rule.onNodeWithText("Update").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(40.dp)
+        rule.onNodeWithText("+ Add food").performClick()
+        rule.onNodeWithText("What did you eat?").assertExists()
+    }
+
+    @Test fun missingPermissionPageDoesNotCrash() {
+        val manager = launchOfferingUpdate(apk = byteArrayOf(1, 2, 3))
+        rule.onNodeWithText("Update").performClick()
+        rule.waitUntil(10_000) {
+            ShadowLooper.idleMainLooper()
+            manager.state.value is UpdateState.NeedsPermission
+        }
+        shadowOf(rule.activity.application).checkActivities(true) // as on a device without that page
+        rule.onNodeWithText("Open settings").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Version 9.9 is available").assertIsDisplayed()
+    }
+
+    @Test fun laterHidesBannerButSettingsStillOffersUpdate() {
+        launchOfferingUpdate()
         rule.onNodeWithText("Later").performClick()
         rule.waitUntilDoesNotExist(hasText("Version 9.9 is available"), 10_000)
         rule.onNode(hasText("Settings") and hasClickAction()).performClick()

@@ -60,6 +60,7 @@ internal fun UpdateProgress(
             UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate -> Unit
             is UpdateState.Available -> {
                 Text("Version ${state.release.version} is available", style = MaterialTheme.typography.titleMedium)
+                state.notice?.let { Text(it) }
                 if (state.release.notes.isNotBlank()) {
                     Text(
                         state.release.notes, style = MaterialTheme.typography.bodyMedium,
@@ -78,13 +79,21 @@ internal fun UpdateProgress(
             }
             is UpdateState.NeedsPermission -> {
                 Text("Allow Calorie Tracker to install updates, then come back here.")
-                Buttons(buttonAlignment) { Button(onClick = onAllow) { Text("Open settings") } }
+                Buttons(buttonAlignment) {
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    Button(onClick = onAllow) { Text("Open settings") }
+                }
             }
             is UpdateState.ConfirmInstall -> Installing(state.release.version, buttonAlignment, onCancel)
             is UpdateState.Installing -> Installing(state.release.version, buttonAlignment, onCancel)
             is UpdateState.Failed -> {
                 Text(state.message)
-                if (state.release != null) Buttons(buttonAlignment) { Button(onClick = onUpdate) { Text("Try again") } }
+                if (state.release != null) {
+                    Buttons(buttonAlignment) {
+                        if (onLater != null) TextButton(onClick = onLater) { Text("Later") }
+                        Button(onClick = onUpdate) { Text("Try again") }
+                    }
+                }
             }
         }
     }
