@@ -39,17 +39,37 @@ class ApiKeyStoreTest {
         assertTrue(raw.contains(":"))
     }
 
+    // Any <include> makes the rules an allowlist, so pinning the exact includes keeps the API key out.
     @Test
     fun backupRulesExcludeApiKey() {
-        val p = context.resources.getXml(R.xml.data_extraction_rules)
-        var found = false
-        while (p.eventType != XmlPullParser.END_DOCUMENT) {
-            if (p.eventType == XmlPullParser.START_TAG && p.name == "exclude" &&
-                p.getAttributeValue(null, "domain") == "sharedpref" &&
-                p.getAttributeValue(null, "path") == "secure_prefs.xml"
-            ) found = true
-            p.next()
+        val allowed = listOf("database:calories.db", "file:datastore/settings.preferences_pb")
+        assertEquals(
+            mapOf("cloud-backup" to allowed, "device-transfer" to allowed),
+            includesBySection(R.xml.data_extraction_rules, setOf("cloud-backup", "device-transfer")),
+        )
+        assertEquals(
+            mapOf("full-backup-content" to allowed),
+            includesBySection(R.xml.backup_rules, setOf("full-backup-content")),
+        )
+    }
+
+    private fun includesBySection(xmlRes: Int, sections: Set<String>): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        var section = ""
+        context.resources.getXml(xmlRes).use { p ->
+            while (p.eventType != XmlPullParser.END_DOCUMENT) {
+                if (p.eventType == XmlPullParser.START_TAG) {
+                    if (p.name in sections) {
+                        section = p.name
+                        result[section] = mutableListOf()
+                    } else if (p.name == "include") {
+                        result.getValue(section) +=
+                            "${p.getAttributeValue(null, "domain")}:${p.getAttributeValue(null, "path")}"
+                    }
+                }
+                p.next()
+            }
         }
-        assertTrue(found)
+        return result
     }
 }
