@@ -151,4 +151,84 @@ class DayRepositoryTest {
         r.changeAmount(999, 1)
         assertEquals(listOf(coffee, feast), r.entries())
     }
+
+    private val dumplings = Serving(500, 4.0, 5.0)
+
+    @Test fun suggestionAddsToTodaysEntry() = runTest {
+        val r = repo()
+        val first = r.addSuggestion(dec12, "Coffee", Serving(5))
+        val second = r.addSuggestion(dec12, "Coffee", Serving(5))
+        assertNull(first.before)
+        assertEquals(first.entry, second.before)
+        assertEquals(listOf(second.entry), r.entries())
+        assertEquals(10 to 2.0, second.entry.calories to second.entry.amount)
+        r.addSuggestion(dec12, "Dumplings", dumplings)
+        r.addSuggestion(dec12, "Dumplings", dumplings)
+        assertEquals(1250 to 10.0, r.entries()[1].let { it.calories to it.amount })
+    }
+
+    @Test fun suggestionJoinsTheLatestMatch() = runTest {
+        val r = repo()
+        val a = r.add("Coffee", Serving(5))
+        val b = r.add("Coffee", Serving(5))
+        assertEquals(b, r.addSuggestion(dec12, "Coffee", Serving(5)).before)
+        assertEquals(listOf(1.0, 2.0), r.entries().map { it.amount })
+        assertEquals(a, r.entries()[0])
+    }
+
+    @Test fun nameMatchIgnoresCaseAndSpaces() = runTest {
+        val r = repo()
+        r.add("Iced  Latte", Serving(150))
+        r.addSuggestion(dec12, "iced latte", Serving(150))
+        assertEquals("Iced  Latte" to 2.0, r.entries().single().let { it.name to it.amount })
+    }
+
+    @Test fun differentLabelMakesNewEntry() = runTest {
+        val r = repo()
+        r.addSuggestion(dec12, "Dumplings", dumplings)
+        r.addSuggestion(dec12, "Dumplings", dumplings.copy(calories = 400))
+        r.addSuggestion(dec12, "Dumplings", dumplings.copy(per = 5.0))
+        assertEquals(3, r.entries().size)
+    }
+
+    @Test fun otherDayMakesNewEntry() = runTest {
+        val r = repo()
+        r.addSuggestion(dec11, "Coffee", Serving(5))
+        r.addSuggestion(dec12, "Coffee", Serving(5))
+        assertEquals(1.0, r.entries(dec11).single().amount, 0.0)
+        assertEquals(1.0, r.entries(dec12).single().amount, 0.0)
+    }
+
+    @Test fun overTheCapMakesNewEntry() = runTest {
+        val r = repo()
+        r.addSuggestion(dec12, "Feast", Serving(12000))
+        r.addSuggestion(dec12, "Feast", Serving(12000))
+        assertEquals(listOf(12000, 12000), r.entries().map { it.calories })
+    }
+
+    @Test fun suggestionClearsFastMark() = runTest {
+        val r = repo()
+        r.markFast(dec11)
+        r.addSuggestion(dec11, "Coffee", Serving(5))
+        assertFalse(r.isFast(dec11))
+    }
+
+    @Test fun undoRestoresExactly() = runTest {
+        val r = repo()
+        val first = r.addSuggestion(dec12, "Dumplings", dumplings)
+        val second = r.addSuggestion(dec12, "Dumplings", dumplings)
+        r.undo(second)
+        assertEquals(listOf(first.entry), r.entries())
+        r.undo(first)
+        assertTrue(r.entries().isEmpty())
+    }
+
+    @Test fun undoAfterDeleteDoesNothing() = runTest {
+        val r = repo()
+        r.addSuggestion(dec12, "Coffee", Serving(5))
+        val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
+        r.deleteEntry(merged.entry)
+        r.undo(merged)
+        assertTrue(r.entries().isEmpty())
+    }
 }

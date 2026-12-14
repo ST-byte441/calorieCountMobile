@@ -1,6 +1,7 @@
 package app.caloriecount.domain
 
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.serving
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -16,7 +17,11 @@ fun toFtsQuery(input: String): String? {
     return tokens.joinToString(" ") { "$it*" }
 }
 
-data class Suggestion(val name: String, val calories: Int, val useCount: Int, val lastUsed: LocalDate)
+data class Suggestion(val name: String, val serving: Serving, val useCount: Int, val lastUsed: LocalDate)
+
+/** Foods with a serving size come back with the last amount; everything else starts at 1. */
+private fun usualServing(last: Serving): Serving =
+    if (last.per > 1) last else last.copy(amount = 1.0).takeIf { it.total != null } ?: last
 
 fun buildSuggestions(
     entries: List<FoodEntry>,
@@ -31,7 +36,7 @@ fun buildSuggestions(
         .filterKeys { it !in hidden }
         .map { (_, group) ->
             val latest = group.maxWith(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
-            Suggestion(latest.name, latest.calories, group.size, latest.date)
+            Suggestion(latest.name, usualServing(latest.serving), group.size, latest.date)
         }
         .sortedWith(
             compareBy<Suggestion> { prefix == null || !normalizeName(it.name).startsWith(prefix) }

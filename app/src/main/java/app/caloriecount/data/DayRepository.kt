@@ -17,6 +17,8 @@ import app.caloriecount.domain.buildDaySummaries
 import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
 import app.caloriecount.domain.goalFor
+import app.caloriecount.domain.normalizeName
+import app.caloriecount.domain.roundAmount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
@@ -27,6 +29,9 @@ import java.time.temporal.ChronoUnit
 data class NewEntry(val name: String, val serving: Serving) {
     constructor(name: String, calories: Int) : this(name, Serving(calories))
 }
+
+/** The row after adding a suggestion, and how it was [before]; null when the add made a new row. */
+data class SuggestionAdd(val entry: FoodEntry, val before: FoodEntry?)
 
 data class DayView(
     val date: LocalDate,
@@ -91,6 +96,26 @@ class DayRepository(
             val ids = foodDao.insertAll(rows)
             rows.zip(ids) { row, id -> row.copy(id = id) }
         }
+    }
+
+    /** Adds to the latest entry that day with the same name and label, or makes a new one. */
+    suspend fun addSuggestion(date: LocalDate, name: String, serving: Serving): SuggestionAdd = db.withTransaction {
+        val match = foodDao.forDate(date).lastOrNull {
+            normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
+        }
+        val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
+        if (match != null && combined?.total != null) {
+            val merged = match.withServing(combined)
+            foodDao.update(merged)
+            SuggestionAdd(merged, match)
+        } else {
+            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL).single(), null)
+        }
+    }
+
+    /** Puts the day back as it was before [add]. An entry deleted in the meantime stays deleted. */
+    suspend fun undo(add: SuggestionAdd) {
+        if (add.before == null) foodDao.delete(add.entry) else foodDao.update(add.before)
     }
 
     suspend fun markFast(date: LocalDate): Boolean = db.withTransaction {

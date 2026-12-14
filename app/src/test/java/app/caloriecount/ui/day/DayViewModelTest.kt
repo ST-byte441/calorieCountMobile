@@ -115,6 +115,15 @@ class DayViewModelTest {
         assertEquals(e.withServing(Serving(5, 1.0, 2.0)), back)
     }
 
+    @Test fun undoAddedTakesBackTheMerge() = runTest {
+        val first = repo.addSuggestion(dec12, "Coffee", Serving(5))
+        val second = repo.addSuggestion(dec12, "Coffee", Serving(5))
+        val v = vm()
+        v.await { it.total == 10 }
+        v.undoAdded(second)
+        assertEquals(listOf(first.entry), v.await { it.total == 5 }.entries)
+    }
+
     @Test fun editEntry() = runTest {
         val e = repo.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.LLM)[0]
         val v = vm()

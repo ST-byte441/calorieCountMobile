@@ -11,8 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.domain.Suggestion
+import app.caloriecount.domain.formatAmount
 import app.caloriecount.ui.format.formatCalories
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,14 +21,14 @@ import app.caloriecount.ui.format.formatCalories
 fun AddFoodSheet(
     viewModel: AddFoodViewModel,
     onDismiss: () -> Unit,
-    onSuggestionAdded: (List<FoodEntry>) -> Unit,
+    onSuggestionAdded: (SuggestionAdd) -> Unit,
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val added by viewModel.lastAdded.collectAsStateWithLifecycle()
     val close = { viewModel.reset(); onDismiss() }
     LaunchedEffect(s.mode) {
         if (s.mode == AddFoodMode.Saved) {
-            if (added.isNotEmpty()) onSuggestionAdded(added)
+            added?.let(onSuggestionAdded)
             close()
         }
     }
@@ -75,7 +76,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
     list.forEach { sug ->
         SuggestionRow(sug, onAdd = { vm.addSuggestion(sug) }, onEdit = {
             vm.onTextChange(sug.name)
-            vm.onManualCaloriesChange(sug.calories.toString())
+            vm.onManualCaloriesChange((sug.serving.total ?: 0).toString())
             vm.showManualField()
         }, onHide = { vm.hideSuggestion(sug) })
     }
@@ -88,8 +89,8 @@ private fun SuggestionRow(s: Suggestion, onAdd: () -> Unit, onEdit: () -> Unit, 
     Box {
         ListItem(
             modifier = Modifier.combinedClickable(onClick = onAdd, onLongClick = { menu = true }),
-            headlineContent = { Text(s.name) },
-            trailingContent = { Text("${formatCalories(s.calories)} Cal") },
+            headlineContent = { Text(if (s.serving.amount == 1.0) s.name else "${s.name} × ${formatAmount(s.serving.amount)}") },
+            trailingContent = { Text("${formatCalories(s.serving.total ?: 0)} Cal") },
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Edit before adding") }, onClick = { menu = false; onEdit() })

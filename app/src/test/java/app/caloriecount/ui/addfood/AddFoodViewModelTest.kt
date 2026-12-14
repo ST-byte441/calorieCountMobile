@@ -5,9 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.Today
 import app.caloriecount.llm.CalorieEstimator
@@ -187,26 +189,26 @@ class AddFoodViewModelTest {
 
     @Test fun addSuggestionAddsImmediately() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         settle(v) { it.mode == AddFoodMode.Saved }
         val e = entries()
         assertEquals(listOf("Oatmeal"), e.map { it.name })
         assertEquals(EntrySource.MANUAL, e[0].source)
-        assertEquals(e, v.lastAdded.value)
+        assertEquals(SuggestionAdd(e.single(), null), v.lastAdded.value)
     }
 
     @Test fun reopenStartsFresh() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         settle(v) { it.mode == AddFoodMode.Saved }
-        assertTrue(v.lastAdded.value.isNotEmpty())
+        assertNotNull(v.lastAdded.value)
         v.reset()
         val s = settle(v) { true }
         assertEquals(AddFoodMode.Input, s.mode)
         assertEquals("", s.text)
         assertEquals("", s.manualCalories)
         assertNull(s.error)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
     }
 
     @Test fun doubleSaveInsertsOnce() = runTest {
@@ -225,7 +227,7 @@ class AddFoodViewModelTest {
         v.onTextChange("pizza")
         v.estimate()
         settle(v) { it.mode is AddFoodMode.Review }
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         advanceUntilIdle() // addSuggestion is a synchronous no-op here: nothing was launched
         assertTrue(entries().isEmpty())
     }
@@ -247,12 +249,12 @@ class AddFoodViewModelTest {
         assertEquals(AddFoodMode.Input, s.mode)
         assertEquals("", s.text)
         assertEquals("", s.manualCalories)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
     }
 
     @Test fun resetDuringSuggestionAddKeepsLastAddedEmpty() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         v.reset()
         val deadline = System.currentTimeMillis() + 10_000
         while (entries().isEmpty() && System.currentTimeMillis() < deadline) {
@@ -262,6 +264,6 @@ class AddFoodViewModelTest {
         repeat(5) { advanceUntilIdle(); Thread.sleep(10) }
         assertEquals(1, entries().size)
         assertEquals(AddFoodMode.Input, v.state.value.mode)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
     }
 }

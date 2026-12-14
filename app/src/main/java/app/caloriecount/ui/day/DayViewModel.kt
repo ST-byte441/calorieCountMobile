@@ -3,6 +3,7 @@ package app.caloriecount.ui.day
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
@@ -177,7 +178,7 @@ class DayViewModel(
         viewModelScope.launch { delete.await()?.let { days.restoreEntry(it) } }
     }
 
-    fun undoAdded(entries: List<FoodEntry>) {
-        viewModelScope.launch { entries.forEach { days.deleteEntry(it) } }
+    fun undoAdded(add: SuggestionAdd) {
+        viewModelScope.launch { days.undo(add) }
     }
 }

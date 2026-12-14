@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.NewEntry
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.EntrySource
-import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.llm.EstimateError
@@ -54,9 +54,9 @@ class AddFoodViewModel(
     private val _state = MutableStateFlow(compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false)))
     val state: StateFlow<AddFoodUiState> = _state.asStateFlow()
 
-    private val _lastAdded = MutableStateFlow<List<FoodEntry>>(emptyList())
-    /** Rows inserted by the most recent one-tap suggestion add; the Day screen offers Undo for them. */
-    val lastAdded: StateFlow<List<FoodEntry>> = _lastAdded.asStateFlow()
+    private val _lastAdded = MutableStateFlow<SuggestionAdd?>(null)
+    /** The most recent one-tap suggestion add; the Day screen offers Undo for it. */
+    val lastAdded: StateFlow<SuggestionAdd?> = _lastAdded.asStateFlow()
 
     private var suggestJob: Job? = null
     private var estimateJob: Job? = null
@@ -81,7 +81,7 @@ class AddFoodViewModel(
         estimateJob?.cancel()
         generation++
         saving = false
-        _lastAdded.value = emptyList()
+        _lastAdded.value = null
         _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false))
         loadQuickAdd()
     }
@@ -167,7 +167,7 @@ class AddFoodViewModel(
         val gen = generation
         viewModelScope.launch {
             try {
-                val added = days.addEntries(date, listOf(NewEntry(s.name, s.calories)), EntrySource.MANUAL)
+                val added = days.addSuggestion(date, s.name, s.serving)
                 if (gen == generation) {
                     _lastAdded.value = added
                     update { it.copy(mode = AddFoodMode.Saved) }
