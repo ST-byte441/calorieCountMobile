@@ -26,8 +26,8 @@ class BackupCodecTest {
     }
 
     @Test fun newerVersionRejected() {
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 3))))
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 3, "somethingNew": true}"""))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 4))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 4, "somethingNew": true}"""))
     }
 
     @Test fun invalidInputs() {
@@ -70,6 +70,24 @@ class BackupCodecTest {
         assertEquals(DecodeResult.Invalid, decode(500, 4.0, 6.0)) // would be 750
         val badPortion = FoodEntryDto(1, "2026-12-10", "x", 1, "MANUAL", "2026-12-10T08:00:00Z", portion = 0.0)
         assertEquals(DecodeResult.Invalid, BackupCodec.decode(BackupCodec.encode(file(entries = listOf(badPortion)))))
+    }
+
+    @Test fun badFoldersRejected() {
+        fun entry(id: Long, folderId: Long?, date: String = "2026-12-10") =
+            FoodEntryDto(id, date, "x", 1, "MANUAL", "2026-12-10T08:00:00Z", folderId = folderId)
+        fun folder(id: Long, date: String = "2026-12-10", created: String = "2026-12-10T08:00:00Z") = FoodFolderDto(id, date, "Dinner", created)
+        fun decode(entries: List<FoodEntryDto>, vararg folders: FoodFolderDto) =
+            BackupCodec.decode(BackupCodec.encode(file(entries = entries).copy(foodFolders = folders.toList())))
+        assertTrue(decode(listOf(entry(1, 5), entry(2, null)), folder(5)) is DecodeResult.Ok)
+        val bad = listOf(
+            decode(listOf(entry(1, 5), entry(2, 5)), folder(5), folder(5)),
+            decode(listOf(entry(1, 5)), folder(5, date = "2026-13-40")),
+            decode(listOf(entry(1, 5)), folder(5, created = "yesterday")),
+            decode(listOf(entry(1, 6))),
+            decode(listOf(entry(1, 5, date = "2026-12-11")), folder(5)),
+            decode(listOf(entry(1, null)), folder(5)),
+        )
+        bad.forEachIndexed { i, r -> assertEquals("case $i", DecodeResult.Invalid, r) }
     }
 
     @Test fun weightBoundsAccepted() {
