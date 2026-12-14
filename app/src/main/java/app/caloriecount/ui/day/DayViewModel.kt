@@ -8,6 +8,7 @@ import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.parseServing
@@ -33,6 +34,7 @@ data class DayUiState(
     val isToday: Boolean,
     val state: DayState,
     val entries: List<FoodEntry>,
+    val items: List<DayItem>,
     val total: Int,
     val goal: Int,
     val isOver: Boolean,
@@ -73,6 +75,7 @@ class DayViewModel(
                         isToday = d == t,
                         state = view.state,
                         entries = view.entries,
+                        items = view.items,
                         total = view.total,
                         goal = view.goal,
                         isOver = view.isOver,
@@ -94,7 +97,7 @@ class DayViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private fun placeholder(d: LocalDate, t: LocalDate) = DayUiState(
-        date = d, isToday = d == t, state = DayState.EMPTY_TODAY, entries = emptyList(), total = 0,
+        date = d, isToday = d == t, state = DayState.EMPTY_TODAY, entries = emptyList(), items = emptyList(), total = 0,
         goal = DEFAULT_GOAL_CALORIES, isOver = false, remaining = remainingText(0, DEFAULT_GOAL_CALORIES),
         confirmAddOnFastDay = false, canGoNext = d.isBefore(t), today = t,
     )

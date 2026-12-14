@@ -8,11 +8,13 @@ import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.serving
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
+import app.caloriecount.domain.buildDayItems
 import app.caloriecount.domain.buildDaySummaries
 import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
@@ -39,6 +41,7 @@ data class DayView(
     val entries: List<FoodEntry>,
     val total: Int,
     val goal: Int,
+    val items: List<DayItem>,
 ) {
     val isOver: Boolean get() = state == DayState.LOGGED && total > goal
 }
@@ -51,15 +54,19 @@ class DayRepository(
     private val foodDao = db.foodDao()
     private val fastDao = db.fastDayDao()
     private val goalDao = db.goalDao()
+    private val folderDao = db.folderDao()
 
     fun observeDay(date: LocalDate): Flow<DayView> =
-        combine(foodDao.observeForDate(date), fastDao.observeIsFast(date), goalDao.observeAll()) { entries, fast, goals ->
+        combine(
+            foodDao.observeForDate(date), fastDao.observeIsFast(date), goalDao.observeAll(), folderDao.observeForDate(date),
+        ) { entries, fast, goals, folders ->
             DayView(
                 date = date,
                 state = dayState(date, entries.size, fast, today.date()),
                 entries = entries,
                 total = entries.sumOf { it.calories },
                 goal = goalFor(date, goals),
+                items = buildDayItems(entries, folders),
             )
         }
 

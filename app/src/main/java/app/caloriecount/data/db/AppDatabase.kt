@@ -9,11 +9,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    version = 2,
+    version = 3,
     exportSchema = true,
     entities = [
         FoodEntry::class,
         FoodEntryFts::class,
+        FoodFolder::class,
         FastDay::class,
         CalorieGoal::class,
         WeightEntry::class,
@@ -23,6 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun foodDao(): FoodDao
+    abstract fun folderDao(): FolderDao
     abstract fun fastDayDao(): FastDayDao
     abstract fun goalDao(): GoalDao
     abstract fun weightDao(): WeightDao
@@ -40,7 +42,19 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** Adds folders. Older entries start outside any folder. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `food_folder` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`date` INTEGER NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_food_folder_date` ON `food_folder` (`date`)")
+        db.execSQL("ALTER TABLE food_entry ADD COLUMN folderId INTEGER")
+    }
+}
+
 fun buildDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "calories.db")
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()

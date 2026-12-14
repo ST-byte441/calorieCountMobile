@@ -25,9 +25,9 @@ class MigrationTest {
     private val date = LocalDate.of(2026, 12, 12)
     private val created = Instant.parse("2026-12-12T08:00:00Z")
 
-    /** Builds the database exactly as app versions 1.0 to 1.2 did, from the exported schema. */
-    private fun createVersion1(fill: (SQLiteDatabase) -> Unit) {
-        val schema = Json.parseToJsonElement(File("schemas/app.caloriecount.data.db.AppDatabase/1.json").readText())
+    /** Builds the database exactly as the app did at schema [version], from the exported schema. */
+    private fun create(version: Int, fill: (SQLiteDatabase) -> Unit) {
+        val schema = Json.parseToJsonElement(File("schemas/app.caloriecount.data.db.AppDatabase/$version.json").readText())
             .jsonObject["database"]!!.jsonObject
         val file = context.getDatabasePath("calories.db")
         file.parentFile!!.mkdirs()
@@ -40,7 +40,7 @@ class MigrationTest {
                 sql.forEach { db.execSQL(it.replace("\${TABLE_NAME}", table)) }
             }
             schema["setupQueries"]!!.jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
-            db.version = 1
+            db.version = version
             fill(db)
         }
     }
@@ -51,13 +51,13 @@ class MigrationTest {
     )
 
     @Test fun version1DataSurvives() = runTest {
-        createVersion1 {
+        create(1) {
             it.insertV1(3, "Pepperoni pizza, 2 slices", 570, "LLM")
             it.insertV1(7, "Coffee", 5, "MANUAL")
         }
         val db = buildDatabase(context)
         try {
-            val pizza = FoodEntry(3, date, "Pepperoni pizza, 2 slices", 570, EntrySource.LLM, created, 570, 1.0, 1.0)
+            val pizza = FoodEntry(3, date, "Pepperoni pizza, 2 slices", 570, EntrySource.LLM, created, 570, 1.0, 1.0, folderId = null)
             val coffee = FoodEntry(7, date, "Coffee", 5, EntrySource.MANUAL, created, 5, 1.0, 1.0)
             assertEquals(listOf(pizza, coffee), db.foodDao().all())
             assertEquals(575, db.foodDao().observeTotalsBetween(date, date).first().single().calories)
@@ -65,6 +65,29 @@ class MigrationTest {
             val tea = FoodEntry(0, date, "Tea", 2, EntrySource.MANUAL, created).withServing(Serving(2, 1.0, 3.0))
             val id = db.foodDao().insertAll(listOf(tea)).single()
             assertEquals(listOf(tea.copy(id = id)), db.suggestionDao().matchingEntries("tea*"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun version2DataSurvives() = runTest {
+        create(2) {
+            it.execSQL(
+                "INSERT INTO food_entry (id, date, name, calories, source, createdAt, labelCalories, labelPer, amount, portion) VALUES " +
+                    "(3, ${date.toEpochDay()}, 'Dumplings', 1250, 'MANUAL', ${created.toEpochMilli()}, 500, 4, 10, 5), " +
+                    "(7, ${date.toEpochDay()}, 'Coffee', 5, 'LLM', ${created.toEpochMilli()}, 5, 1, 1, 1)",
+            )
+        }
+        val db = buildDatabase(context)
+        try {
+            val dumplings = FoodEntry(3, date, "Dumplings", 1250, EntrySource.MANUAL, created, 500, 4.0, 10.0, 5.0, null)
+            val coffee = FoodEntry(7, date, "Coffee", 5, EntrySource.LLM, created)
+            assertEquals(listOf(dumplings, coffee), db.foodDao().all())
+            assertEquals(listOf(dumplings), db.suggestionDao().matchingEntries("dump*"))
+            assertEquals(listOf(coffee), db.suggestionDao().matchingEntries("coff*"))
+            val folder = FoodFolder(0, date, "Lunch", created)
+            val id = db.folderDao().insert(folder)
+            assertEquals(listOf(folder.copy(id = id)), db.folderDao().all())
         } finally {
             db.close()
         }

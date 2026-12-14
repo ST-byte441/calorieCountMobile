@@ -267,4 +267,15 @@ class DayRepositoryTest {
         r.undo(merged)
         assertEquals(listOf(edited), r.entries())
     }
+
+    @Test fun dayViewListsFolders() = runTest {
+        val r = repo()
+        val folder = FoodFolder(1, dec12, "Dinner", java.time.Instant.EPOCH)
+        db.folderDao().insert(folder)
+        val foods = listOf(r.add("Ribeye", Serving(850)), r.add("Salad", Serving(200))).map { it.copy(folderId = 1) }
+        foods.forEach { db.foodDao().update(it) }
+        val day = r.observeDay(dec12).first()
+        assertEquals(listOf(DayItem.Folder(folder, foods)), day.items)
+        assertEquals(1050, day.total)
+    }
 }
