@@ -1,72 +1,77 @@
 # Calorie Tracker
 
-Personal Android calorie tracker (Kotlin, Jetpack Compose, single module `:app`, package `app.caloriecount`).
+An Android app for logging food, fasting days and weight. Describe what you ate and it estimates the calories
+with AI, or enter the calories yourself. There's no account, and your log is stored on your phone.
 
-## Prerequisites
+## Download
 
-- JDK 21 at `~/.local/jdk-21`
-- Android SDK at `~/Android/Sdk` (platform 37.2, build-tools 37.0.0); `sdk.dir` in `local.properties`
+**[Download the latest APK](https://github.com/ST-byte441/calorieCountMobile/releases/latest/download/calorieCount.apk)**
+(Android 8.0 or newer)
 
-```
-export JAVA_HOME=$HOME/.local/jdk-21 ANDROID_HOME=$HOME/Android/Sdk PATH=$HOME/.local/jdk-21/bin:$PATH
-```
+1. Open the link on your phone and download `calorieCount.apk`.
+2. Open the file. If Android asks, allow installs from the app you opened it with.
+3. Tap **Install**.
 
-## Build and test
+To update, download the latest APK and install it over the existing app. Your data is kept. Don't uninstall first,
+because that deletes your data. Older versions are on the
+[Releases page](https://github.com/ST-byte441/calorieCountMobile/releases).
 
-```
-./gradlew :app:testDebugUnitTest :app:assembleDebug
-```
+### First run
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+1. Open **Settings** and set your daily calorie goal (the default is 2,000).
+2. For AI estimates, add your own [Anthropic API key](https://platform.claude.com/). Anthropic bills usage to your
+   account. Everything else works without a key.
+3. Choose a backup folder if you want automatic backups.
 
-## Creating the release keystore (once, done by you)
+## Features
 
-The keystore needs your own password, so run this yourself:
+- **AI calorie estimates:** type something like "2 slices of pepperoni pizza" and review or edit each item before saving.
+- **Manual entry:** enter a food and its calories yourself.
+- **Suggestions:** quickly add foods you've logged before, and hide ones you don't want to see.
+- **Daily goal:** see each day's food against your goal. Earlier days keep the goal they had.
+- **Fast days:** mark a day as a fast so it isn't counted as a day you forgot to log.
+- **Weight log:** record your weight in pounds, with an optional goal weight.
+- **Trends:** weekly, monthly and 3-month charts of calories and weight, with totals, averages and days over goal.
+- **Backups:** export or import your data as a JSON file, or back up weekly to a folder you choose. The five newest
+  automatic backups are kept.
 
-```
-mkdir -p ~/.calorie-keystore && keytool -genkeypair -v -keystore ~/.calorie-keystore/release.jks -alias caloriecount -keyalg RSA -keysize 4096 -validity 36500
-```
+## Privacy
 
-Then create `~/.calorie-keystore/keystore.properties`:
+- Food descriptions are sent to Anthropic only when you use **Estimate with AI**.
+- Your API key is stored encrypted on your phone and is never included in backups.
+- If Android's own backup is turned on, it can include your food log and settings.
+- Exported backup files aren't encrypted, so keep them somewhere private.
 
-```
-storeFile=/home/adduser/.calorie-keystore/release.jks
-storePassword=<your store password>
-keyAlias=caloriecount
-keyPassword=<your key password>
-```
-
-> **WARNING: back up `~/.calorie-keystore/` (both files) somewhere safe.**
-> If you lose the keystore, future updates cannot be installed over the existing app
-> without uninstalling it and wiping all its data.
-
-Both files live outside the repo and must never be committed.
-
-## Building the signed release APK
-
-```
-./gradlew :app:testDebugUnitTest :app:assembleRelease
-```
-
-Output: `app/build/outputs/apk/release/app-release.apk`. If `keystore.properties` is missing,
-`assembleRelease` fails immediately with a message naming the missing file (debug builds and unit tests are unaffected).
-
-Verify the signature (the signer CN should match your keystore):
+## File structure
 
 ```
-$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+app/
+├── build.gradle.kts         App version, dependencies and release signing
+├── schemas/                 Room database schema history
+└── src/
+    ├── main/
+    │   ├── AndroidManifest.xml
+    │   ├── java/app/caloriecount/
+    │   │   ├── backup/      Export, import and automatic backups
+    │   │   ├── data/        Repositories
+    │   │   │   └── db/      Room database, entities and DAOs
+    │   │   ├── domain/      Goals, day states, periods, stats and suggestions
+    │   │   ├── llm/         AI calorie estimates (Anthropic API)
+    │   │   ├── settings/    App settings and encrypted API key storage
+    │   │   └── ui/          Compose screens and view models
+    │   │       ├── addfood/
+    │   │       ├── day/
+    │   │       ├── format/
+    │   │       ├── nav/
+    │   │       ├── settings/
+    │   │       ├── trends/
+    │   │       └── weight/
+    │   └── res/             Strings, theme and Android backup rules
+    └── test/                Unit tests
+gradle/                      Gradle wrapper and dependency versions
+DEVELOPMENT.md               Build, signing and release steps
 ```
 
-## Installing on the phone
+## Development
 
-Either:
-
-- Copy `app-release.apk` to the phone, open it, and allow "install unknown apps" for the app you opened it from; or
-- With USB debugging on, use the Windows adb over USB: `adb.exe install -r app-release.apk`
-  (`-r` keeps data when updating; the new build must be signed with the same keystore).
-
-## First run
-
-1. Open Settings and enter your Anthropic API key (stored encrypted on the device; never included in backups).
-2. In Settings, choose a backup folder. A `calorie-tracker-auto-YYYY-MM-DD.json` file is written there and
-   Settings shows "Last backup".
+Built with Kotlin and Jetpack Compose. See [DEVELOPMENT.md](DEVELOPMENT.md) to build it yourself.

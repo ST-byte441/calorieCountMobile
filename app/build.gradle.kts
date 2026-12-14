@@ -118,7 +118,7 @@ gradle.taskGraph.whenReady {
     if (wantsRelease && !keystorePropsFile.exists()) {
         throw GradleException(
             "Release signing config not found: ${keystorePropsFile.path}. " +
-                "Create the keystore and properties file (see README) before building a release APK."
+                "Create the keystore and properties file (see DEVELOPMENT.md) before building a release APK."
         )
     }
 }
