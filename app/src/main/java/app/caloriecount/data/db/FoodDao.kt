@@ -19,6 +19,9 @@ interface FoodDao {
     )
     fun observeTotalsBetween(start: LocalDate, end: LocalDate): Flow<List<DateTotal>>
 
+    @Query("SELECT date FROM food_entry ORDER BY date LIMIT 1")
+    fun observeFirstDate(): Flow<LocalDate?>
+
     @Query("SELECT COUNT(*) FROM food_entry WHERE date = :date")
     suspend fun countForDate(date: LocalDate): Int
 

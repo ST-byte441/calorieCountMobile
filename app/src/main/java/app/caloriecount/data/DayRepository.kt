@@ -5,17 +5,20 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.buildDaySummaries
+import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
 import app.caloriecount.domain.goalFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 data class NewEntry(val name: String, val calories: Int)
@@ -58,6 +61,13 @@ class DayRepository(
         ) { totals, fasts, goals ->
             buildDaySummaries(period, totals, fasts.map { it.date }.toSet(), goals, today.date())
         }
+
+    fun observeCalendar(month: YearMonth): Flow<List<CalendarDay>> {
+        val firstUsed = combine(foodDao.observeFirstDate(), fastDao.observeFirstDate()) { food, fast ->
+            listOfNotNull(food, fast).minOrNull()
+        }
+        return combine(observeSummaries(Period(month.atDay(1), month.atEndOfMonth())), firstUsed, ::calendarDays)
+    }
 
     suspend fun isFast(date: LocalDate): Boolean = fastDao.isFast(date)
 

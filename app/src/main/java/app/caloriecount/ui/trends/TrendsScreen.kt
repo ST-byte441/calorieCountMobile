@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -19,7 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.R
 import app.caloriecount.domain.TrendRange
+import app.caloriecount.ui.common.ArrowButton
 import java.time.LocalDate
 
 @Composable
@@ -40,9 +41,9 @@ fun TrendsScreen(vm: TrendsViewModel, onOpenDay: (LocalDate) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClick = vm::previous) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
+            ArrowButton(R.drawable.ic_chevron_left, "Previous period", vm::previous)
             Text(s.label, style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = vm::next, enabled = s.canGoForward) { Text("›", style = MaterialTheme.typography.headlineSmall) }
+            ArrowButton(R.drawable.ic_chevron_right, "Next period", vm::next, enabled = s.canGoForward)
         }
         Text("Calories", style = MaterialTheme.typography.titleSmall)
         CalorieChart(s.bars, onDayClick = onOpenDay)

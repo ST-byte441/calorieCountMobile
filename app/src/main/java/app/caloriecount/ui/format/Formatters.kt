@@ -2,13 +2,26 @@ package app.caloriecount.ui.format
 
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val dayHeader = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+private val dayHeaderWithYear = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
+private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+private val fullDay = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
 private val shortDate = DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.US)
 
 fun formatDayHeader(d: LocalDate): String = dayHeader.format(d)
+
+/** Adds the year when it isn't [today]'s. */
+fun formatDayHeader(d: LocalDate, today: LocalDate): String =
+    if (d.year == today.year) formatDayHeader(d) else dayHeaderWithYear.format(d)
+
+fun formatMonth(m: YearMonth): String = monthYear.format(m)
+
+/** For screen readers. */
+fun formatFullDay(d: LocalDate): String = fullDay.format(d)
 
 fun formatShortDate(d: LocalDate): String = shortDate.format(d)
 

@@ -12,6 +12,9 @@ interface FastDayDao {
     @Query("SELECT * FROM fast_day WHERE date BETWEEN :start AND :end ORDER BY date")
     fun observeBetween(start: LocalDate, end: LocalDate): Flow<List<FastDay>>
 
+    @Query("SELECT date FROM fast_day ORDER BY date LIMIT 1")
+    fun observeFirstDate(): Flow<LocalDate?>
+
     @Query("SELECT EXISTS(SELECT 1 FROM fast_day WHERE date = :date)")
     fun observeIsFast(date: LocalDate): Flow<Boolean>
 
