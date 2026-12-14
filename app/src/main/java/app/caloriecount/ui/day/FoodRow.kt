@@ -13,6 +13,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.caloriecount.R
@@ -28,10 +31,12 @@ fun FoodRow(
     onEdit: () -> Unit,
     onChangeAmount: (Int) -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ListItem(
-        modifier = modifier.clickable(onClick = onEdit),
+        modifier = modifier.clickable(onClick = onEdit)
+            .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(entry.name, Modifier.weight(1f))

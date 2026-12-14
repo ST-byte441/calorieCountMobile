@@ -46,6 +46,9 @@ fun DayScreen(
     var showAdd by remember { mutableStateOf(false) }
     /** The folder the add sheet adds to; null adds outside folders. */
     var addingTo by remember { mutableStateOf<Long?>(null) }
+    /** The food to pick a folder for, and the foods waiting for a new folder's name. */
+    var moving by remember { mutableStateOf<FoodEntry?>(null) }
+    var naming by remember { mutableStateOf<List<FoodEntry>?>(null) }
     var renaming by remember { mutableStateOf<FoodFolder?>(null) }
     val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
 
@@ -62,7 +65,8 @@ fun DayScreen(
     val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
         FoodRow(
             e, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
-            onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } }, modifier = rowModifier,
+            onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
+            onMove = { moving = e }, modifier = rowModifier,
         )
     }
 
@@ -181,6 +185,21 @@ fun DayScreen(
         }
     }
 
+    moving?.let { e ->
+        MoveToFolderDialog(
+            s.items.filterIsInstance<DayItem.Folder>().map { it.folder }, e.folderId,
+            onPick = { viewModel.moveToFolder(e, it); moving = null },
+            onNew = { naming = listOf(e); moving = null }, onCancel = { moving = null },
+        )
+    }
+
+    naming?.let { foods ->
+        FolderNameDialog(
+            "New folder", "", "Create",
+            onConfirm = { viewModel.createFolder(it, foods); naming = null }, onCancel = { naming = null },
+        )
+    }
+
     renaming?.let { f ->
         FolderNameDialog(
             "Rename folder", f.name, "Save",
@@ -194,6 +213,7 @@ fun DayScreen(
         var cal by remember(e.id) { mutableStateOf(texts.first) }
         var per by remember(e.id) { mutableStateOf(texts.second) }
         var amount by remember(e.id) { mutableStateOf(texts.third) }
+        val valid = name.isNotBlank() && parseServing(cal, per, amount) != null
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("Edit entry") },
@@ -201,12 +221,16 @@ fun DayScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
+                    // Saves first, so nothing typed here is lost.
+                    TextButton(
+                        onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) { editing = null; moving = e } }, enabled = valid,
+                    ) { Text("Move to folder") }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) editing = null },
-                    enabled = name.isNotBlank() && parseServing(cal, per, amount) != null,
+                    enabled = valid,
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },

@@ -1,12 +1,17 @@
 package app.caloriecount.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -114,5 +119,70 @@ class FolderUiTest {
         rule.onNode(hasText("12,850 Cal") and hasText(name)).assertIsDisplayed()
         rule.onNodeWithContentDescription("Options for $name").assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+    }
+
+    @Test fun moveToFolderFromEditDialog() {
+        seed("Ribeye" to 850, "Coffee" to 5)
+        tap("Ribeye")
+        tap("Move to folder")
+        rule.onNodeWithText("No folder").assertDoesNotExist()
+        tap("New folder")
+        field("Name").performTextInput("Dinner")
+        tap("Create")
+        await("Dinner")
+        await("Folder created")
+        rule.onNode(hasText("Dinner") and hasText("850 Cal")).assertIsDisplayed()
+        tap("Dinner")
+        awaitGone("Ribeye")
+        rule.onNodeWithText("Coffee").assertIsDisplayed()
+    }
+
+    @Test fun moveToExistingFolderAndOut() {
+        dinner()
+        tap("Coffee")
+        tap("Move to folder")
+        rule.onNode(hasText("Dinner") and isSelectable()).assertIsNotSelected().performClick()
+        await("Moved to Dinner")
+        awaitGone("Coffee")
+        tap("Dinner")
+        await("Coffee")
+        tap("Coffee")
+        tap("Move to folder")
+        rule.onNode(hasText("Dinner") and isSelectable()).assertIsSelected()
+        tap("No folder")
+        await("Removed from Dinner")
+        tap("Dinner")
+        awaitGone("Ribeye")
+        rule.onNodeWithText("Coffee").assertIsDisplayed()
+    }
+
+    @Test fun moveButtonKeepsTypedEdits() {
+        dinner()
+        tap("Coffee")
+        field("Calories").performTextReplacement("")
+        rule.onNodeWithText("Move to folder").assertIsNotEnabled()
+        field("Calories").performTextReplacement("120")
+        field("Name").performTextReplacement("Latte")
+        tap("Move to folder")
+        tap("Cancel")
+        rule.waitUntilExactlyOneExists(hasText("Latte") and hasText("120 Cal"), 10_000)
+    }
+
+    @Test fun rowOffersMoveAsAccessibilityAction() {
+        dinner()
+        val action = rule.onNodeWithText("Coffee").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .single { it.label == "Move to folder" }
+        rule.runOnUiThread { action.action() }
+        rule.onNodeWithText("New folder").assertIsDisplayed()
+    }
+
+    @Test fun cancelNamingMovesNothing() {
+        seed("Ribeye" to 850)
+        tap("Ribeye")
+        tap("Move to folder")
+        tap("New folder")
+        tap("Cancel")
+        rule.onNodeWithText("Ribeye").assertIsDisplayed()
+        rule.onNodeWithText("Folder created").assertDoesNotExist()
     }
 }
