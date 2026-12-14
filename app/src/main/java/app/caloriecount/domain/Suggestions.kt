@@ -36,9 +36,11 @@ fun buildSuggestions(
     return entries
         .groupBy { normalizeName(it.name) }
         .filterKeys { it !in hidden }
-        .map { (_, group) ->
+        .mapNotNull { (_, group) ->
             val latest = group.maxWith(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
-            Suggestion(latest.name, usualServing(latest), group.size, latest.date)
+            // Edited backups can hold entries above the calorie limit, which can't be added again.
+            val serving = usualServing(latest).takeIf { it.total != null } ?: return@mapNotNull null
+            Suggestion(latest.name, serving, group.size, latest.date)
         }
         .sortedWith(
             compareBy<Suggestion> { prefix == null || !normalizeName(it.name).startsWith(prefix) }

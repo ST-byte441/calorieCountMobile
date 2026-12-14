@@ -63,6 +63,17 @@ class ServingUiTest {
         rule.onNodeWithText("Save").assertIsNotEnabled()
     }
 
+    @Test fun errorSaysWhenOnlyTheTotalIsTooHigh() {
+        rule.onNodeWithText("+ Add food").performClick()
+        rule.onNodeWithText("Enter calories").performClick()
+        field("Calories").performTextInput("500")
+        field("You had").performTextInput("50")
+        rule.onNodeWithText("The total can't be above 20,000 Cal.").assertIsDisplayed()
+        rule.onNodeWithText("Calories must be 0 to 20,000", substring = true).assertDoesNotExist()
+        field("Calories").performTextReplacement("20001")
+        rule.onNodeWithText("Calories must be 0 to 20,000", substring = true).assertIsDisplayed()
+    }
+
     @Test fun editDialogShowsLabelNumbers() {
         log("Dumplings", Serving(500, 4.0, 5.0))
         rule.onNodeWithText("Dumplings").performClick()

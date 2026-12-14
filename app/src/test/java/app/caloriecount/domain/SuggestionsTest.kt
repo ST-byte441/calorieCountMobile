@@ -55,6 +55,12 @@ class SuggestionsTest {
     /** One whole unit of this would be over the calorie limit. */
     @Test fun keepsLastAmountWhenOneIsTooMuch() = assertEquals(Serving(20000, 0.5, 0.5), suggested(Serving(20000, 0.5, 0.5)))
 
+    /** Only an edited backup can hold such an entry, and it can't be added again. */
+    @Test fun foodsOverTheCalorieLimitAreLeftOut() {
+        val r = buildSuggestions(listOf(e("Feast", 25000, dec10), e("Bagel", 300, dec1)), emptySet(), null, dec12, 5)
+        assertEquals(listOf("Bagel"), r.map { it.name })
+    }
+
     @Test fun portionsStaySeparate() {
         val r = buildSuggestions(
             listOf(e("Latte, 16 fl oz", 190, dec1), e("Latte, 12 fl oz", 150, dec1)),

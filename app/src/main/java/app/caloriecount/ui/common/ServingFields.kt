@@ -38,13 +38,15 @@ fun ServingFields(
 ) {
     val started = calories.isNotBlank() || per.isNotBlank() || amount.isNotBlank()
     val total = parseServing(calories, per, amount)?.total
+    val caloriesOk = parseServing(calories, "", "") != null
+    val onlyTotalTooHigh = total == null && caloriesOk && parseAmount(per) != null && parseAmount(amount) != null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // Two per row: three don't leave room for the labels in a dialog.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 calories, onCalories, label = { Text("Calories") }, singleLine = true, modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = calories.isNotBlank() && parseServing(calories, "", "") == null,
+                isError = calories.isNotBlank() && !caloriesOk,
             )
             AmountField("Per", per, onPer, Modifier.weight(1f))
         }
@@ -57,7 +59,8 @@ fun ServingFields(
         }
         if (started && total == null) {
             Text(
-                "Calories must be 0 to 20,000. Per and You had must be above 0, with up to 2 decimals.",
+                if (onlyTotalTooHigh) "The total can't be above 20,000 Cal."
+                else "Calories must be 0 to 20,000. Per and You had must be above 0, with up to 2 decimals.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth(),
             )
