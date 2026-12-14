@@ -1,6 +1,7 @@
 package app.caloriecount
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.WorkManager
 import app.caloriecount.backup.BackupRepository
@@ -20,10 +21,20 @@ import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SETTINGS_DATASTORE_NAME
 import app.caloriecount.settings.SECURE_PREFS_NAME
 import app.caloriecount.settings.SettingsStore
+import app.caloriecount.update.ApkDownloader
+import app.caloriecount.update.GitHubReleaseSource
+import app.caloriecount.update.PackageApkInstaller
+import app.caloriecount.update.UpdateManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.io.File
 
 private val Context.settingsDataStore by preferencesDataStore(name = SETTINGS_DATASTORE_NAME)
 
-class AppContainer(private val context: Context) {
+/** [updatesOverride] lets tests supply a manager that never reaches the network. */
+class AppContainer(private val context: Context, updatesOverride: UpdateManager? = null) {
     private val appContext = context.applicationContext
 
     val db: AppDatabase by lazy { buildDatabase(appContext) }
@@ -42,4 +53,21 @@ class AppContainer(private val context: Context) {
     val suggestions: SuggestionRepository by lazy { SuggestionRepository(db, today) }
     val backups: BackupRepository by lazy { BackupRepository(db, settings) }
     val scheduler: BackupScheduler by lazy { BackupScheduler(WorkManager.getInstance(appContext)) }
+    val apkInstaller: PackageApkInstaller by lazy { PackageApkInstaller(appContext) }
+    val updates: UpdateManager by lazy { updatesOverride ?: buildUpdateManager() }
+
+    private fun buildUpdateManager(): UpdateManager {
+        val client = OkHttpClient()
+        val debuggable = appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        return UpdateManager(
+            source = GitHubReleaseSource(client),
+            downloader = ApkDownloader(client, File(appContext.cacheDir, "updates")),
+            installer = apkInstaller,
+            settings = settings,
+            installedVersion = appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName.orEmpty(),
+            // Debug builds are signed with another key, so a published update could never install over them.
+            autoCheckAllowed = !debuggable,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
 }
