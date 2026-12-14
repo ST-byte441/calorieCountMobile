@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.DeletedEntry
+import app.caloriecount.data.FolderChange
+import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.CalendarDay
@@ -16,13 +18,17 @@ import app.caloriecount.ui.format.remainingText
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,12 +59,23 @@ data class CalendarUiState(
     val canGoNext: Boolean get() = month < YearMonth.from(today)
 }
 
+/** A folder change to offer Undo for. */
+data class FolderMessage(val text: String, val change: FolderChange)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayViewModel(
     private val days: DayRepository,
+    private val folders: FolderRepository,
     private val today: Today,
     initialDate: LocalDate,
+    /** Shared by all days and kept only while the app runs, so folders start closed after that. */
+    private val _openFolders: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
 ) : ViewModel() {
+    val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
+    private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
+    /** Each is delivered once. */
+    val folderMessages: Flow<FolderMessage> = _folderMessages.receiveAsFlow()
+
     private val currentDate = MutableStateFlow(initialDate)
     private val currentToday = MutableStateFlow(today.date())
     private val confirmFlag = MutableStateFlow(false)
@@ -179,6 +196,38 @@ class DayViewModel(
         val delete = lastDelete ?: return
         lastDelete = null
         viewModelScope.launch { delete.await()?.let { days.restoreEntry(it.entry, it.folder) } }
+    }
+
+    fun toggleFolder(id: Long) = _openFolders.update { if (id in it) it - id else it + id }
+
+    /** The new folder starts open. */
+    fun createFolder(name: String, entries: List<FoodEntry>) {
+        viewModelScope.launch {
+            val (folder, change) = folders.create(name, entries.map { it.id }) ?: return@launch
+            _openFolders.update { it + folder.id }
+            _folderMessages.send(FolderMessage("Folder created", change))
+        }
+    }
+
+    /** A null [folderId] takes the food out of its folder. */
+    fun moveToFolder(entry: FoodEntry, folderId: Long?) {
+        val text = if (folderId != null) "Moved to ${folderName(folderId)}" else "Removed from ${folderName(entry.folderId)}"
+        viewModelScope.launch { folders.move(entry.id, folderId)?.let { _folderMessages.send(FolderMessage(text, it)) } }
+    }
+
+    private fun folderName(id: Long?): String =
+        state.value.items.filterIsInstance<DayItem.Folder>().firstOrNull { it.folder.id == id }?.folder?.name ?: "folder"
+
+    fun renameFolder(id: Long, name: String) {
+        viewModelScope.launch { folders.rename(id, name) }
+    }
+
+    fun ungroup(id: Long) {
+        viewModelScope.launch { folders.ungroup(id)?.let { _folderMessages.send(FolderMessage("Folder ungrouped", it)) } }
+    }
+
+    fun undoFolderChange(change: FolderChange) {
+        viewModelScope.launch { folders.undo(change) }
     }
 
     fun undoAdded(add: SuggestionAdd) {

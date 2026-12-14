@@ -5,17 +5,21 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarMark
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -60,7 +64,10 @@ class DayViewModelTest {
 
     private val created = mutableListOf<DayViewModel>()
 
-    private fun vm(date: LocalDate = dec12) = DayViewModel(repo, today, date).also { created += it }
+    private val openFolders = MutableStateFlow<Set<Long>>(emptySet())
+
+    private fun vm(date: LocalDate = dec12) =
+        DayViewModel(repo, FolderRepository(db), today, date, openFolders).also { created += it }
 
     private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }
@@ -230,5 +237,57 @@ class DayViewModelTest {
         v.pickDate(dec10)
         assertEquals(dec10, v.await { it.date == dec10 }.date)
         withContext(Dispatchers.Default) { withTimeout(10_000) { v.calendar.first { it == null } } }
+    }
+
+    private val DayUiState.folder get() = items.filterIsInstance<DayItem.Folder>().firstOrNull()
+
+    private suspend fun DayViewModel.message(): FolderMessage =
+        withContext(Dispatchers.Default) { withTimeout(10_000) { folderMessages.first() } }
+
+    @Test fun folderMessagesAndUndo() = runTest {
+        val (a, b, c) = repo.addEntries(dec12, listOf(NewEntry("A", 1), NewEntry("B", 2), NewEntry("C", 4)), EntrySource.MANUAL)
+        val v = vm()
+        v.await { it.entries.size == 3 }
+        v.createFolder("Dinner", listOf(a, b))
+        assertEquals("Folder created", v.message().text)
+        val folder = v.await { it.folder?.total == 3 }.folder!!.folder
+        assertEquals(setOf(folder.id), v.openFolders.value) // starts open
+
+        v.moveToFolder(c, folder.id)
+        val moved = v.message()
+        assertEquals("Moved to Dinner", moved.text)
+        v.await { it.folder?.total == 7 }
+        v.undoFolderChange(moved.change)
+        v.await { it.folder?.total == 3 }
+
+        v.moveToFolder(v.state.value.entries[0], null)
+        assertEquals("Removed from Dinner", v.message().text)
+        v.await { it.folder?.total == 2 }
+
+        v.renameFolder(folder.id, "Lunch")
+        v.await { it.folder?.folder?.name == "Lunch" }
+        v.ungroup(folder.id)
+        val ungrouped = v.message()
+        assertEquals("Folder ungrouped", ungrouped.text)
+        v.await { it.folder == null }
+        v.undoFolderChange(ungrouped.change)
+        assertEquals("Lunch", v.await { it.folder != null }.folder!!.folder.name)
+    }
+
+    @Test fun noMessageWhenNothingChanged() = runTest {
+        val a = repo.addEntries(dec12, listOf(NewEntry("A", 1)), EntrySource.MANUAL).single()
+        val v = vm()
+        v.await { it.entries.size == 1 }
+        v.moveToFolder(a, null)
+        v.ungroup(99)
+        assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(500) { v.folderMessages.first() } })
+    }
+
+    @Test fun openFoldersSurviveANewViewModel() = runTest {
+        val first = vm()
+        first.toggleFolder(7)
+        assertEquals(setOf(7L), vm().openFolders.value)
+        first.toggleFolder(7)
+        assertEquals(emptySet<Long>(), vm().openFolders.value)
     }
 }

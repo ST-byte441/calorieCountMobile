@@ -1,6 +1,5 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,16 +10,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.serving
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
-import app.caloriecount.domain.formatAmount
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
@@ -43,6 +44,27 @@ fun DayScreen(
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    /** The folder the add sheet adds to; null adds outside folders. */
+    var addingTo by remember { mutableStateOf<Long?>(null) }
+    var renaming by remember { mutableStateOf<FoodFolder?>(null) }
+    val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
+
+    fun offerUndo(message: String, undo: () -> Unit) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showUndo(message) == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.folderMessages.collect { m -> offerUndo(m.text) { viewModel.undoFolderChange(m.change) } }
+    }
+
+    val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
+        FoodRow(
+            e, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
+            onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } }, modifier = rowModifier,
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -101,36 +123,35 @@ fun DayScreen(
                         }
                     }
                 }
-                items(s.entries, key = { it.id }) { e ->
-                    ListItem(
-                        modifier = Modifier.clickable { editing = e },
-                        headlineContent = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(e.name, Modifier.weight(1f))
-                                Text("${formatCalories(e.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
+                s.items.forEach { item ->
+                    when (item) {
+                        is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, Modifier) }
+                        is DayItem.Folder -> {
+                            val folder = item.folder
+                            val open = folder.id in openFolders
+                            item(key = folderKey(folder.id)) {
+                                FolderRow(
+                                    item, open, onToggle = { viewModel.toggleFolder(folder.id) },
+                                    onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
+                                )
                             }
-                        },
-                        // A second line of its own, so the buttons fit next to long names on narrow screens.
-                        supportingContent = {
-                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AmountStepper(e, onChange = { viewModel.changeAmount(e, it) })
-                                Spacer(Modifier.weight(1f))
-                                TextButton(onClick = {
-                                    viewModel.delete(e)
-                                    scope.launch {
-                                        snackbar.currentSnackbarData?.dismiss()
-                                        val r = snackbar.showUndo("Deleted")
-                                        if (r == SnackbarResult.ActionPerformed) viewModel.undoDelete()
-                                    }
-                                }) { Text("Delete") }
+                            if (open) {
+                                items(item.entries, key = { foodKey(it.id) }) { foodRow(it, Modifier.padding(start = 16.dp)) }
+                                item(key = addKey(folder.id)) {
+                                    TextButton(
+                                        onClick = { addingTo = folder.id; showAdd = true },
+                                        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+                                            .semantics { contentDescription = "Add food to ${folder.name}" },
+                                    ) { Text("+ Add food") }
+                                }
                             }
-                        },
-                    )
+                        }
+                    }
                 }
             }
 
             Button(
-                onClick = { if (viewModel.requestAddFood()) showAdd = true },
+                onClick = { addingTo = null; if (viewModel.requestAddFood()) showAdd = true },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("+ Add food") }
         }
@@ -155,13 +176,16 @@ fun DayScreen(
     }
 
     if (showAdd) {
-        addFoodSheet(s.date, null, { showAdd = false }) { added ->
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showUndo("Added")
-                if (r == SnackbarResult.ActionPerformed) viewModel.undoAdded(added)
-            }
+        addFoodSheet(s.date, addingTo, { showAdd = false }) { added ->
+            offerUndo("Added") { viewModel.undoAdded(added) }
         }
+    }
+
+    renaming?.let { f ->
+        FolderNameDialog(
+            "Rename folder", f.name, "Save",
+            onConfirm = { viewModel.renameFolder(f.id, it); renaming = null }, onCancel = { renaming = null },
+        )
     }
 
     editing?.let { e ->
@@ -194,21 +218,10 @@ fun DayScreen(
 private suspend fun SnackbarHostState.showUndo(message: String): SnackbarResult =
     showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
 
-@Composable
-private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArrowButton(
-            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
-        )
-        Text(
-            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
-        )
-        ArrowButton(
-            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
-        )
-    }
-}
+/** Row keys of the day's list. */
+internal fun foodKey(id: Long) = "food-$id"
+internal fun folderKey(id: Long) = "folder-$id"
+internal fun addKey(folderId: Long) = "add-$folderId"
 
 @Composable
 fun BackupFailureBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
