@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DayScreen(
     viewModel: DayViewModel,
-    addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
+    addFoodSheet: @Composable (date: java.time.LocalDate, folderId: Long?, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     backupBanner: @Composable () -> Unit = {},
 ) {
@@ -155,7 +155,7 @@ fun DayScreen(
     }
 
     if (showAdd) {
-        addFoodSheet(s.date, { showAdd = false }) { added ->
+        addFoodSheet(s.date, null, { showAdd = false }) { added ->
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
                 val r = snackbar.showUndo("Added")

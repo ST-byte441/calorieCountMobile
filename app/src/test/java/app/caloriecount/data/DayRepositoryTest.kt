@@ -329,4 +329,34 @@ class DayRepositoryTest {
         assertTrue(r.entries().isEmpty())
         assertTrue(db.folderDao().all().isEmpty())
     }
+
+    @Test fun addsIntoFolder() = runTest {
+        val r = repo()
+        val f = folderOf("Dinner", r.add("Ribeye", Serving(850)))
+        val added = r.addEntries(dec12, listOf(NewEntry("Salad", 200), NewEntry("Mash", 380)), EntrySource.LLM, f.id)
+        assertEquals(listOf(f.id, f.id), added.map { it.folderId })
+        assertEquals(1430, (r.observeDay(dec12).first().items.single() as DayItem.Folder).total)
+    }
+
+    @Test fun missingFolderAddsLoose() = runTest {
+        val r = repo()
+        assertNull(r.addEntries(dec12, listOf(NewEntry("Salad", 200)), EntrySource.MANUAL, 99).single().folderId)
+        assertNull(r.addSuggestion(dec12, "Coffee", Serving(5), 99).entry.folderId)
+        assertNotNull(r.addSuggestion(dec12, "Coffee", Serving(5), 99).before) // joins the loose one
+        val f = folderOf("Yesterday", r.add("Toast", Serving(100), dec11))
+        assertNull(r.addEntries(dec12, listOf(NewEntry("Egg", 70)), EntrySource.MANUAL, f.id).single().folderId)
+    }
+
+    @Test fun suggestionStaysInItsPlace() = runTest {
+        val r = repo()
+        val inFolder = r.add("Coffee", Serving(5))
+        val f = folderOf("Dinner", inFolder)
+        val loose = r.addSuggestion(dec12, "Coffee", Serving(5))
+        assertNull(loose.before)
+        assertEquals(loose.entry.id, r.addSuggestion(dec12, "Coffee", Serving(5)).entry.id)
+        assertEquals(inFolder.id, r.addSuggestion(dec12, "Coffee", Serving(5), f.id).entry.id)
+        assertEquals(listOf(2.0, 2.0), r.entries().map { it.amount })
+        val tea = r.addSuggestion(dec12, "Tea", Serving(2), f.id)
+        assertEquals(f.id, tea.entry.folderId)
+    }
 }

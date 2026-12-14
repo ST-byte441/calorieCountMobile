@@ -92,8 +92,14 @@ class DayRepository(
 
     suspend fun isFast(date: LocalDate): Boolean = fastDao.isFast(date)
 
-    /** Returns the inserted rows with their generated ids. */
-    suspend fun addEntries(date: LocalDate, items: List<NewEntry>, source: EntrySource): List<FoodEntry> {
+    /** The folder to add to, or null when it's gone or on another day. */
+    private suspend fun usableFolder(folderId: Long?, date: LocalDate): Long? =
+        folderId?.let { folderDao.byId(it) }?.takeIf { it.date == date }?.id
+
+    /** Returns the inserted rows with their generated ids. Without a usable folder they are on their own. */
+    suspend fun addEntries(
+        date: LocalDate, items: List<NewEntry>, source: EntrySource, folderId: Long? = null,
+    ): List<FoodEntry> {
         val cleaned = items.map { it.copy(name = it.name.trim()) }
         require(cleaned.all { it.name.isNotEmpty() }) { "Entry name must not be blank" }
         require(cleaned.all { it.serving.total != null }) { "Calories must be in 0..20000" }
@@ -101,18 +107,23 @@ class DayRepository(
         return db.withTransaction {
             fastDao.delete(date)
             val now = clock().truncatedTo(ChronoUnit.MILLIS) // DB stores epoch millis
+            val folder = usableFolder(folderId, date)
             val rows = cleaned.map {
-                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now).withServing(it.serving)
+                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder)
+                    .withServing(it.serving)
             }
             val ids = foodDao.insertAll(rows)
             rows.zip(ids) { row, id -> row.copy(id = id) }
         }
     }
 
-    /** Adds to the latest entry that day with the same name and label, or makes a new one. */
-    suspend fun addSuggestion(date: LocalDate, name: String, serving: Serving): SuggestionAdd = db.withTransaction {
+    /** Adds to the latest entry that day with the same name and label in the same place, or makes a new one. */
+    suspend fun addSuggestion(
+        date: LocalDate, name: String, serving: Serving, folderId: Long? = null,
+    ): SuggestionAdd = db.withTransaction {
+        val folder = usableFolder(folderId, date)
         val match = foodDao.forDate(date).lastOrNull {
-            normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
+            it.folderId == folder && normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
         }
         val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
         if (match != null && combined?.total != null) {
@@ -120,7 +131,7 @@ class DayRepository(
             foodDao.update(merged)
             SuggestionAdd(merged, match)
         } else {
-            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL).single(), null)
+            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL, folder).single(), null)
         }
     }
 

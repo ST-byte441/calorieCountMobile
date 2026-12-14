@@ -206,11 +206,11 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
                 onCancel = updates::cancel, onAllow = allowInstalls,
             )
         }
-    }, addFoodSheet = { d, onDismiss, onAdded ->
+    }, addFoodSheet = { d, folderId, onDismiss, onAdded ->
         val addVm: AddFoodViewModel = viewModel(
-            key = "add-$d",
+            key = "add-$d-$folderId",
             factory = viewModelFactory {
-                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator) }
+                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator, folderId) }
             },
         )
         AddFoodSheet(addVm, onDismiss, onAdded)
