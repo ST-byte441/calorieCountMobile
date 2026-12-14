@@ -263,7 +263,7 @@ class DayRepositoryTest {
         r.addSuggestion(dec12, "Coffee", Serving(5))
         val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
         val edited = merged.entry.copy(name = "Latte").withServing(Serving(190))
-        r.updateEntry(edited)
+        r.editEntry(merged.entry.id, "Latte", Serving(190))
         r.undo(merged)
         assertEquals(listOf(edited), r.entries())
     }
@@ -277,5 +277,56 @@ class DayRepositoryTest {
         val day = r.observeDay(dec12).first()
         assertEquals(listOf(DayItem.Folder(folder, foods)), day.items)
         assertEquals(1050, day.total)
+    }
+
+    private suspend fun folderOf(name: String, vararg foods: FoodEntry) = FolderRepository(db).create(name, foods.map { it.id })!!.first
+
+    @Test fun deletingTheLastFoodRemovesTheFolder() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850)); val b = r.add("Salad", Serving(200))
+        val f = folderOf("Dinner", a, b)
+        r.deleteEntry(a)
+        assertEquals(listOf(f), db.folderDao().all())
+        r.deleteEntry(b)
+        assertTrue(db.folderDao().all().isEmpty())
+    }
+
+    @Test fun undoDeleteBringsFolderBack() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        val f = folderOf("Dinner", a)
+        val deleted = r.deleteEntry(a)!!
+        r.restoreEntry(deleted.entry, deleted.folder)
+        assertEquals(listOf(f), db.folderDao().all())
+        assertEquals(f.id, r.entries().single().folderId)
+    }
+
+    @Test fun restoreWithoutItsFolderIsLoose() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        folderOf("Dinner", a)
+        r.restoreEntry(r.deleteEntry(a)!!.entry)
+        assertNull(r.entries().single().folderId)
+    }
+
+    @Test fun editKeepsFolder() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        val f = folderOf("Dinner", a)
+        r.changeAmount(a.id, 1) // after the dialog read the entry
+        r.editEntry(a.id, "Steak", Serving(800))
+        val e = r.entries().single()
+        assertEquals(listOf("Steak", 800, 1.0, f.id), listOf(e.name, e.calories, e.amount, e.folderId))
+        r.editEntry(999, "Nothing", Serving(1))
+        assertEquals(listOf(e), r.entries())
+    }
+
+    @Test fun undoingAnAddRemovesAFolderLeftEmpty() = runTest {
+        val r = repo()
+        val add = r.addSuggestion(dec12, "Coffee", Serving(5))
+        folderOf("Morning", add.entry)
+        r.undo(add)
+        assertTrue(r.entries().isEmpty())
+        assertTrue(db.folderDao().all().isEmpty())
     }
 }

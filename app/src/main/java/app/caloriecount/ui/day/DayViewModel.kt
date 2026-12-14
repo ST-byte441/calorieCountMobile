@@ -3,9 +3,9 @@ package app.caloriecount.ui.day
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.DeletedEntry
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
-import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
 import app.caloriecount.domain.DayItem
@@ -64,7 +64,7 @@ class DayViewModel(
     private val confirmFlag = MutableStateFlow(false)
     /** The month the open calendar shows; null while it is closed. */
     private val calendarMonth = MutableStateFlow<YearMonth?>(null)
-    private var lastDelete: Deferred<FoodEntry?>? = null
+    private var lastDelete: Deferred<DeletedEntry?>? = null
 
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
@@ -163,7 +163,7 @@ class DayViewModel(
         val trimmed = name.trim()
         val serving = parseServing(caloriesText, perText, amountText)
         if (trimmed.isEmpty() || serving == null) return false
-        viewModelScope.launch { days.updateEntry(entry.copy(name = trimmed).withServing(serving)) }
+        viewModelScope.launch { days.editEntry(entry.id, trimmed, serving) }
         return true
     }
 
@@ -178,7 +178,7 @@ class DayViewModel(
     fun undoDelete() {
         val delete = lastDelete ?: return
         lastDelete = null
-        viewModelScope.launch { delete.await()?.let { days.restoreEntry(it) } }
+        viewModelScope.launch { delete.await()?.let { days.restoreEntry(it.entry, it.folder) } }
     }
 
     fun undoAdded(add: SuggestionAdd) {

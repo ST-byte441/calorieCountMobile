@@ -5,6 +5,7 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.serving
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
@@ -34,6 +35,9 @@ data class NewEntry(val name: String, val serving: Serving) {
 
 /** The row after adding a suggestion, and how it was [before]; null when the add made a new row. */
 data class SuggestionAdd(val entry: FoodEntry, val before: FoodEntry?)
+
+/** The row as it was stored, which can be newer than the one on screen, and the [folder] it was in. */
+data class DeletedEntry(val entry: FoodEntry, val folder: FoodFolder?)
 
 data class DayView(
     val date: LocalDate,
@@ -122,8 +126,13 @@ class DayRepository(
 
     /** Takes [add] back. Later taps on + and − are kept, and an entry since edited or deleted is left alone. */
     suspend fun undo(add: SuggestionAdd) {
-        val before = add.before ?: return foodDao.delete(add.entry)
         db.withTransaction {
+            val before = add.before
+            if (before == null) {
+                foodDao.delete(add.entry)
+                folderDao.deleteEmpty()
+                return@withTransaction
+            }
             val now = foodDao.byId(add.entry.id)
             if (now == add.entry) {
                 foodDao.update(before)
@@ -145,7 +154,12 @@ class DayRepository(
 
     suspend fun unmarkFast(date: LocalDate) = fastDao.delete(date)
 
-    suspend fun updateEntry(entry: FoodEntry) = foodDao.update(entry)
+    /** Changes only what the edit dialog shows, so a folder change made meanwhile is kept. */
+    suspend fun editEntry(id: Long, name: String, serving: Serving) {
+        db.withTransaction {
+            foodDao.byId(id)?.let { foodDao.update(it.copy(name = name).withServing(serving)) }
+        }
+    }
 
     /** Adds [delta] units. Does nothing if the entry is gone or the result isn't allowed. */
     suspend fun changeAmount(id: Long, delta: Int) {
@@ -156,15 +170,22 @@ class DayRepository(
         }
     }
 
-    /** Returns the row as it was stored, which can be newer than [entry]; null if it was already gone. */
-    suspend fun deleteEntry(entry: FoodEntry): FoodEntry? = db.withTransaction {
-        foodDao.byId(entry.id)?.also { foodDao.delete(it) }
+    /** Also deletes a folder this leaves empty. Null if the entry was already gone. */
+    suspend fun deleteEntry(entry: FoodEntry): DeletedEntry? = db.withTransaction {
+        foodDao.byId(entry.id)?.let { stored ->
+            val folder = stored.folderId?.let { folderDao.byId(it) }
+            foodDao.delete(stored)
+            folderDao.deleteEmpty()
+            DeletedEntry(stored, folder)
+        }
     }
 
-    suspend fun restoreEntry(entry: FoodEntry) {
+    /** Brings [folder] back too if it's gone. Without it, the entry comes back outside any folder. */
+    suspend fun restoreEntry(entry: FoodEntry, folder: FoodFolder? = null) {
         db.withTransaction {
             fastDao.delete(entry.date)
-            foodDao.insertAll(listOf(entry))
+            val folderId = entry.folderId?.let { folderDao.byId(it)?.id ?: folder?.let { f -> folderDao.insert(f) } }
+            foodDao.insertAll(listOf(entry.copy(folderId = folderId)))
         }
     }
 }
