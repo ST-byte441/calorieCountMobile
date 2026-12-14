@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,10 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.backup.backupFileName
+import app.caloriecount.ui.weight.parseWeightInput
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,7 +59,7 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
 
     var goalText by remember(goal) { mutableStateOf(goal.toString()) }
     var goalWeightText by remember(settings.goalWeightLb) {
-        mutableStateOf(settings.goalWeightLb?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "")
+        mutableStateOf(formatGoalWeight(settings.goalWeightLb))
     }
     var editingKey by remember { mutableStateOf(false) }
 
@@ -91,21 +97,33 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
     ) {
         Text("Settings", style = MaterialTheme.typography.titleLarge)
 
-        OutlinedTextField(
-            goalText, { goalText = it }, label = { Text("Daily goal (Calories)") }, singleLine = true,
-            isError = goalError != null, supportingText = { goalError?.let { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedButton(onClick = { vm.setGoal(goalText) }) { Text("Save goal") }
-
-        OutlinedTextField(
-            goalWeightText, { goalWeightText = it }, label = { Text("Goal weight (lb, optional)") }, singleLine = true,
-            isError = goalWeightError != null, supportingText = { goalWeightError?.let { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedButton(onClick = { vm.setGoalWeight(goalWeightText) }) { Text("Save goal weight") }
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            GoalField(
+                label = "Daily goal (Calories)",
+                text = goalText,
+                onTextChange = { goalText = it; vm.clearGoalError() },
+                error = goalError,
+                keyboardType = KeyboardType.Number,
+                saved = parseGoalInput(goalText) == goal,
+                savedLabel = "✓ Saved",
+                saveLabel = "Save goal",
+                onSave = { vm.setGoal(goalText) },
+            )
+            val savedWeightText = formatGoalWeight(settings.goalWeightLb)
+            GoalField(
+                label = "Goal weight (lb, optional)",
+                text = goalWeightText,
+                onTextChange = { goalWeightText = it; vm.clearGoalWeightError() },
+                error = goalWeightError,
+                keyboardType = KeyboardType.Decimal,
+                // Compared as displayed (one decimal), since the box is refilled with the rounded value.
+                saved = if (goalWeightText.isBlank()) settings.goalWeightLb == null
+                else parseWeightInput(goalWeightText)?.let(::formatGoalWeight) == savedWeightText,
+                savedLabel = if (settings.goalWeightLb == null) "✓ No goal weight set" else "✓ Saved",
+                saveLabel = "Save goal weight",
+                onSave = { vm.setGoalWeight(goalWeightText) },
+            )
+        }
 
         HorizontalDivider()
         Text("Anthropic API key", style = MaterialTheme.typography.titleMedium)
@@ -166,5 +184,41 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
             text = { Text(s.text) },
             confirmButton = { TextButton(onClick = vm::dismissImportMessage) { Text("OK") } },
         )
+    }
+}
+
+private fun formatGoalWeight(lb: Double?): String = lb?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: ""
+
+/** A text box with its save button, which shows [savedLabel] while the box matches the stored value. */
+@Composable
+private fun GoalField(
+    label: String,
+    text: String,
+    onTextChange: (String) -> Unit,
+    error: String?,
+    keyboardType: KeyboardType,
+    saved: Boolean,
+    savedLabel: String,
+    saveLabel: String,
+    onSave: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            text, onTextChange, label = { Text(label) }, singleLine = true,
+            // Null without an error: an empty supporting text still takes up a line above the button.
+            isError = error != null, supportingText = error?.let { { Text(it) } },
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = onSave,
+            enabled = !saved,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        ) {
+            Text(if (saved) savedLabel else saveLabel, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
     }
 }
