@@ -7,8 +7,11 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.caloriecount.update.Release
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import java.time.Instant
 
 data class AppSettings(
@@ -18,6 +21,11 @@ data class AppSettings(
     val lastBackupAt: Instant? = null,
     val lastBackupError: String? = null,
     val backupBannerDismissed: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
+    val lastUpdateCheckAt: Instant? = null,
+    val dismissedUpdateVersion: String? = null,
+    /** What the last update check found, so it can be offered again without another request. */
+    val cachedRelease: Release? = null,
 )
 
 /** DataStore file name; backup rules reference datastore/settings.preferences_pb. */
@@ -32,6 +40,12 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             lastBackupAt = p[LAST_BACKUP_AT]?.let(Instant::ofEpochMilli),
             lastBackupError = p[LAST_ERROR],
             backupBannerDismissed = p[BANNER_DISMISSED] ?: false,
+            autoUpdateCheck = p[AUTO_UPDATE_CHECK] ?: true,
+            lastUpdateCheckAt = p[LAST_UPDATE_CHECK_AT]?.let(Instant::ofEpochMilli),
+            dismissedUpdateVersion = p[DISMISSED_UPDATE],
+            cachedRelease = p[CACHED_RELEASE]?.let {
+                try { json.decodeFromString<Release>(it) } catch (_: SerializationException) { null }
+            },
         )
     }
 
@@ -66,7 +80,27 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[BANNER_DISMISSED] = true }
     }
 
+    suspend fun setAutoUpdateCheck(on: Boolean) {
+        dataStore.edit { it[AUTO_UPDATE_CHECK] = on }
+    }
+
+    suspend fun recordUpdateCheck(at: Instant, release: Release?) {
+        dataStore.edit {
+            it[LAST_UPDATE_CHECK_AT] = at.toEpochMilli()
+            if (release == null) it.remove(CACHED_RELEASE) else it[CACHED_RELEASE] = json.encodeToString(release)
+        }
+    }
+
+    suspend fun dismissUpdate(version: String) {
+        dataStore.edit { it[DISMISSED_UPDATE] = version }
+    }
+
     private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val DISMISSED_UPDATE = stringPreferencesKey("dismissed_update_version")
+        val CACHED_RELEASE = stringPreferencesKey("cached_release")
         val GOAL_WEIGHT = doublePreferencesKey("goal_weight_lb")
         val AUTO_BACKUP = booleanPreferencesKey("auto_backup_enabled")
         val FOLDER_URI = stringPreferencesKey("backup_folder_uri")
