@@ -28,11 +28,16 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.common.DashedShape
 import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
+import com.patrykandpatrick.vico.compose.common.data.ExtraStore
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val dateFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
+
+/** Start of the period the chart is currently drawing, which can lag behind the one on screen (see CalorieChart). */
+private val drawnStartKey = ExtraStore.Key<LocalDate>()
 
 /** Line through the weigh-in points only; y-axis fitted to min/max (and goal) +/- 1 lb. */
 @Composable
@@ -55,8 +60,11 @@ fun WeightChart(
     val maxY = all.max() + 1.0
 
     val producer = remember { CartesianChartModelProducer() }
-    LaunchedEffect(weights) {
-        producer.runTransaction { lineSeries { series(xs, ys) } }
+    LaunchedEffect(weights, period.start) { // the x values count days from the start of the period
+        producer.runTransaction {
+            lineSeries { series(xs, ys) }
+            extras { it[drawnStartKey] = period.start }
+        }
     }
 
     val colors = MaterialTheme.colorScheme
@@ -78,7 +86,10 @@ fun WeightChart(
         layer,
         startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
         bottomAxis = HorizontalAxis.rememberBottom(
-            valueFormatter = CartesianValueFormatter { _, x, _ -> dateFmt.format(period.start.plusDays(x.toLong())) },
+            valueFormatter = CartesianValueFormatter { context, x, _ ->
+                val start = context.model.extraStore.getOrNull(drawnStartKey) ?: period.start
+                dateFmt.format(start.plusDays(x.toLong()))
+            },
         ),
         decorations = decorations,
     )
