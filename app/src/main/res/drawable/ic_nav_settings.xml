@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gear. Tinted by the navigation bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M10.19,5.24 L10.51,2.62 L13.49,2.62 L13.81,5.24 L15.50,5.94 L17.58,4.31 L19.69,6.42 L18.06,8.50 L18.76,10.19 L21.38,10.51 L21.38,13.49 L18.76,13.81 L18.06,15.50 L19.69,17.58 L17.58,19.69 L15.50,18.06 L13.81,18.76 L13.49,21.38 L10.51,21.38 L10.19,18.76 L8.50,18.06 L6.42,19.69 L4.31,17.58 L5.94,15.50 L5.24,13.81 L2.62,13.49 L2.62,10.51 L5.24,10.19 L5.94,8.50 L4.31,6.42 L6.42,4.31 L8.50,5.94 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9,12 A3,3 0 1 1 15,12 A3,3 0 1 1 9,12 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,6 +1,8 @@
 package app.caloriecount.ui.nav
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -9,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,6 +27,7 @@ import androidx.navigation.navArgument
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.LifecycleEventObserver
 import app.caloriecount.CalorieApp
+import app.caloriecount.R
 import app.caloriecount.ui.addfood.AddFoodSheet
 import app.caloriecount.ui.addfood.AddFoodViewModel
 import app.caloriecount.ui.day.DayScreen
@@ -50,9 +54,14 @@ private const val DAY = "day/{epochDay}"
 
 fun dayRoute(date: LocalDate) = "day/${date.toEpochDay()}"
 
-private data class Tab(val route: String, val label: String)
+private data class Tab(val route: String, val label: String, @param:DrawableRes val icon: Int)
 
-private val tabs = listOf(Tab(TODAY, "Today"), Tab(TRENDS, "Trends"), Tab(WEIGHT, "Weight"), Tab(SETTINGS, "Settings"))
+private val tabs = listOf(
+    Tab(TODAY, "Today", R.drawable.ic_nav_today),
+    Tab(TRENDS, "Trends", R.drawable.ic_nav_trends),
+    Tab(WEIGHT, "Weight", R.drawable.ic_nav_weight),
+    Tab(SETTINGS, "Settings", R.drawable.ic_nav_settings),
+)
 
 @Composable
 fun AppNav() {
@@ -79,7 +88,8 @@ fun AppNav() {
                                 restoreState = true
                             }
                         },
-                        icon = {},
+                        // The visible label already names the tab for screen readers.
+                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { Text(tab.label) },
                     )
                 }
