@@ -1,6 +1,6 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,10 +32,13 @@ fun FoodRow(
     onChangeAmount: (Int) -> Unit,
     onDelete: () -> Unit,
     onMove: () -> Unit,
+    /** Starts dragging this food; false when there is no finger to follow. */
+    onDragStart: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     ListItem(
-        modifier = modifier.clickable(onClick = onEdit)
+        modifier = modifier
+            .combinedClickable(onLongClickLabel = "Move to folder", onLongClick = { if (!onDragStart()) onMove() }, onClick = onEdit)
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
