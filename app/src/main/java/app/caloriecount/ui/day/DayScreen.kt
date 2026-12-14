@@ -119,7 +119,7 @@ fun DayScreen(
                                     viewModel.delete(e)
                                     scope.launch {
                                         snackbar.currentSnackbarData?.dismiss()
-                                        val r = snackbar.showSnackbar("Deleted", actionLabel = "Undo", withDismissAction = false)
+                                        val r = snackbar.showUndo("Deleted")
                                         if (r == SnackbarResult.ActionPerformed) viewModel.undoDelete()
                                     }
                                 }) { Text("Delete") }
@@ -158,7 +158,7 @@ fun DayScreen(
         addFoodSheet(s.date, { showAdd = false }) { added ->
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("Added", actionLabel = "Undo", withDismissAction = false)
+                val r = snackbar.showUndo("Added")
                 if (r == SnackbarResult.ActionPerformed) viewModel.undoAdded(added)
             }
         }
@@ -189,6 +189,10 @@ fun DayScreen(
         )
     }
 }
+
+/** Goes away after 10 seconds. By default a message with an action stays, and this one covers "+ Add food". */
+private suspend fun SnackbarHostState.showUndo(message: String): SnackbarResult =
+    showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
 
 @Composable
 private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -120,5 +121,20 @@ class ServingUiTest {
         }
         rule.onNodeWithText("Delete").assertIsDisplayed()
         rule.onNode(hasText("12.5"), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** The message covers "+ Add food", so it must not wait for someone to tap Undo. */
+    @Test fun undoMessageGoesAway() {
+        log("Coffee", Serving(5))
+        rule.onNodeWithText("+ Add food").performClick()
+        rule.waitUntilNodeCount(hasText("Coffee"), 2, 10_000) // the entry and its suggestion
+        rule.onAllNodesWithText("Coffee")[1].performClick()
+        rule.waitUntilExactlyOneExists(hasText("Added"), 10_000)
+        rule.mainClock.advanceTimeBy(12_000)
+        rule.onNodeWithText("Added").assertDoesNotExist()
+        rule.onNodeWithText("Delete").performClick()
+        rule.waitUntilExactlyOneExists(hasText("Deleted"), 10_000)
+        rule.mainClock.advanceTimeBy(12_000)
+        rule.onNodeWithText("Deleted").assertDoesNotExist()
     }
 }
