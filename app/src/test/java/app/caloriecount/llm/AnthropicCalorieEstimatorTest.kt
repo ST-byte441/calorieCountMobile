@@ -1,8 +1,10 @@
 package app.caloriecount.llm
 
+import app.caloriecount.domain.Serving
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.MockResponse
@@ -25,7 +27,7 @@ class AnthropicCalorieEstimatorTest {
         maxRetries = 0,
     )
 
-    private fun escape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
 
     private fun reply(text: String, stop: String = "end_turn") = MockResponse()
         .setHeader("Content-Type", "application/json")
@@ -38,7 +40,7 @@ class AnthropicCalorieEstimatorTest {
     private fun run(e: CalorieEstimator = estimator()) = runBlocking { e.estimate("pizza and latte") }
 
     @Test fun sendsModelKeyEffortAndSchema() {
-        server.enqueue(reply("""{"items":[{"name":"A","calories":1}]}"""))
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1}]}"""))
         run()
         val req = server.takeRequest()
         assertEquals("/v1/messages", req.path)
@@ -50,17 +52,21 @@ class AnthropicCalorieEstimatorTest {
         val oc = body["output_config"]!!.jsonObject
         assertEquals("low", oc["effort"]!!.jsonPrimitive.content)
         assertEquals("json_schema", oc["format"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        val item = oc["format"]!!.jsonObject["schema"]!!.jsonObject["properties"]!!.jsonObject["items"]!!.jsonObject["items"]!!.jsonObject
+        val fields = setOf("name", "calories", "per", "amount")
+        assertEquals(fields, item["required"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        assertEquals(fields, item["properties"]!!.jsonObject.keys)
         assertTrue(body["system"].toString().contains("never ask a question"))
         assertTrue(body["thinking"] == null && body["temperature"] == null)
     }
 
     @Test fun parsesItems() {
         server.enqueue(
-            reply("""{"items":[{"name":"Pepperoni pizza, 2 slices","calories":570},{"name":"Latte, 16 fl oz","calories":190}]}"""),
+            reply("""{"items":[{"name":"Pepperoni pizza, slice","calories":570,"per":2,"amount":2},{"name":"Latte, 16 fl oz","calories":190,"per":1,"amount":1.0}]}"""),
         )
         assertEquals(
             EstimateResult.Success(
-                listOf(EstimatedItem("Pepperoni pizza, 2 slices", 570), EstimatedItem("Latte, 16 fl oz", 190)),
+                listOf(EstimatedItem("Pepperoni pizza, slice", Serving(570, 2.0, 2.0)), EstimatedItem("Latte, 16 fl oz", 190)),
             ),
             run(),
         )
@@ -99,18 +105,31 @@ class AnthropicCalorieEstimatorTest {
     }
 
     @Test fun refusalIsBadResponse() {
-        server.enqueue(reply("""{"items":[{"name":"A","calories":1}]}""", stop = "refusal"))
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1}]}""", stop = "refusal"))
         assertEquals(EstimateResult.Failure(EstimateError.BAD_RESPONSE), run())
     }
 
     @Test fun cleansValues() {
         server.enqueue(
-            reply("""{"items":[{"name":"  Toast ","calories":-5},{"name":"","calories":100},{"name":"Feast","calories":50000}]}"""),
+            reply("""{"items":[{"name":"  Toast ","calories":-5,"per":1,"amount":1},{"name":"","calories":100,"per":1,"amount":1},
+                {"name":"Feast","calories":50000,"per":1,"amount":1},{"name":"Eggs","calories":70,"per":0,"amount":5},
+                {"name":"Rolls","calories":90,"per":1,"amount":-2},{"name":"Nuts","calories":160,"per":1,"amount":1.255},
+                {"name":"Rice","calories":1,"per":1,"amount":1e9}]}"""),
         )
         assertEquals(
-            EstimateResult.Success(listOf(EstimatedItem("Toast", 0), EstimatedItem("Feast", 20000))),
+            EstimateResult.Success(
+                listOf(
+                    EstimatedItem("Toast", 0), EstimatedItem("Feast", 20000), EstimatedItem("Eggs", 70), EstimatedItem("Rolls", 90),
+                    EstimatedItem("Nuts", Serving(160, 1.0, 1.26)), EstimatedItem("Rice", 1),
+                ),
+            ),
             run(),
         )
+    }
+
+    @Test fun missingAmountIsBadResponse() {
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1}]}"""))
+        assertEquals(EstimateResult.Failure(EstimateError.BAD_RESPONSE), run())
     }
 
     @Test fun serverDownIsNetwork() {

@@ -5,9 +5,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.serving
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.Today
 import app.caloriecount.llm.CalorieEstimator
@@ -74,12 +77,15 @@ class AddFoodViewModelTest {
     }
 
     @After fun tearDown() {
-        // Let in-flight Room queries finish and resume on the test Main before it is reset.
-        val deadline = System.currentTimeMillis() + 5_000
-        while (suggestions.started.get() != suggestions.finished.get() && System.currentTimeMillis() < deadline) Thread.sleep(5)
-        Thread.sleep(50)
-        main.scheduler.advanceUntilIdle()
+        // Cancel first so no new query can start, then let the running ones finish while the test Main is still set.
         created.forEach { it.viewModelScope.cancel() }
+        val deadline = System.currentTimeMillis() + 5_000
+        do {
+            main.scheduler.advanceUntilIdle()
+            Thread.sleep(50)
+        } while (suggestions.started.get() != suggestions.finished.get() && System.currentTimeMillis() < deadline)
+        main.scheduler.advanceUntilIdle()
+        assertEquals("queries still running", suggestions.started.get(), suggestions.finished.get())
         db.close()
         Dispatchers.resetMain()
     }
@@ -187,26 +193,26 @@ class AddFoodViewModelTest {
 
     @Test fun addSuggestionAddsImmediately() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         settle(v) { it.mode == AddFoodMode.Saved }
         val e = entries()
         assertEquals(listOf("Oatmeal"), e.map { it.name })
         assertEquals(EntrySource.MANUAL, e[0].source)
-        assertEquals(e, v.lastAdded.value)
+        assertEquals(SuggestionAdd(e.single(), null), v.lastAdded.value)
     }
 
     @Test fun reopenStartsFresh() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         settle(v) { it.mode == AddFoodMode.Saved }
-        assertTrue(v.lastAdded.value.isNotEmpty())
+        assertNotNull(v.lastAdded.value)
         v.reset()
         val s = settle(v) { true }
         assertEquals(AddFoodMode.Input, s.mode)
         assertEquals("", s.text)
         assertEquals("", s.manualCalories)
         assertNull(s.error)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
     }
 
     @Test fun doubleSaveInsertsOnce() = runTest {
@@ -225,7 +231,7 @@ class AddFoodViewModelTest {
         v.onTextChange("pizza")
         v.estimate()
         settle(v) { it.mode is AddFoodMode.Review }
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         advanceUntilIdle() // addSuggestion is a synchronous no-op here: nothing was launched
         assertTrue(entries().isEmpty())
     }
@@ -247,12 +253,12 @@ class AddFoodViewModelTest {
         assertEquals(AddFoodMode.Input, s.mode)
         assertEquals("", s.text)
         assertEquals("", s.manualCalories)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
     }
 
     @Test fun resetDuringSuggestionAddKeepsLastAddedEmpty() = runTest {
         val v = vm()
-        v.addSuggestion(Suggestion("Oatmeal", 300, 3, date))
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
         v.reset()
         val deadline = System.currentTimeMillis() + 10_000
         while (entries().isEmpty() && System.currentTimeMillis() < deadline) {
@@ -262,6 +268,70 @@ class AddFoodViewModelTest {
         repeat(5) { advanceUntilIdle(); Thread.sleep(10) }
         assertEquals(1, entries().size)
         assertEquals(AddFoodMode.Input, v.state.value.mode)
-        assertTrue(v.lastAdded.value.isEmpty())
+        assertNull(v.lastAdded.value)
+    }
+
+    @Test fun manualServingSavesTotal() = runTest {
+        val v = vm()
+        v.onTextChange("Dumplings")
+        v.onManualCaloriesChange("500")
+        v.onManualPerChange("4")
+        v.onManualAmountChange("5")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        val e = entries().single()
+        assertEquals(625, e.calories)
+        assertEquals(Serving(500, 4.0, 5.0), e.serving)
+    }
+
+    @Test fun blankPerAndAmountMeanOne() = runTest {
+        val v = vm()
+        v.onTextChange("Sandwich")
+        v.onManualCaloriesChange("300")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(Serving(300), entries().single().serving)
+    }
+
+    @Test fun badAmountBlocksSave() = runTest {
+        val v = vm()
+        v.onTextChange("Sandwich")
+        v.onManualCaloriesChange("300")
+        assertTrue(v.state.value.canSave)
+        v.onManualAmountChange("0")
+        assertFalse(v.state.value.canSave)
+        v.onManualAmountChange("2")
+        assertTrue(v.state.value.canSave)
+        v.onManualPerChange("1,5")
+        assertFalse(v.state.value.canSave)
+    }
+
+    @Test fun editSuggestionFillsAllFieldsAndResetClearsThem() = runTest {
+        val v = vm()
+        v.editSuggestion(Suggestion("Dumplings", Serving(500, 4.0, 5.0), 1, date))
+        val s = v.state.value
+        assertEquals(listOf("Dumplings", "500", "4", "5"), listOf(s.text, s.manualCalories, s.manualPer, s.manualAmount))
+        assertTrue(s.showManual)
+        v.editSuggestion(Suggestion("Coffee", Serving(5), 1, date))
+        assertEquals(listOf("5", "", ""), v.state.value.run { listOf(manualCalories, manualPer, manualAmount) })
+        v.editSuggestion(Suggestion("Dumplings", Serving(500, 4.0, 5.0), 1, date))
+        v.reset()
+        assertEquals(listOf("", "", "", ""), v.state.value.run { listOf(text, manualCalories, manualPer, manualAmount) })
+    }
+
+    @Test fun reviewShowsAmounts() = runTest {
+        val reply = listOf(EstimatedItem("Pepperoni pizza, slice", Serving(570, 2.0, 2.0)), EstimatedItem("Latte, 16 fl oz", 190))
+        val v = vm(FakeEstimator(EstimateResult.Success(reply)))
+        v.onTextChange("2 slices of pepperoni pizza and a latte")
+        v.estimate()
+        val s = settle(v) { it.mode is AddFoodMode.Review }
+        assertEquals(
+            listOf(ReviewItem("Pepperoni pizza, slice", "570", "2", "2"), ReviewItem("Latte, 16 fl oz", "190")),
+            (s.mode as AddFoodMode.Review).items,
+        )
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(listOf(570, 190), entries().map { it.calories })
+        assertEquals(Serving(570, 2.0, 2.0), entries()[0].serving)
     }
 }

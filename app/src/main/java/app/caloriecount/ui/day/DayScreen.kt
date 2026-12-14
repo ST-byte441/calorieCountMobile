@@ -4,20 +4,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.serving
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.formatAmount
+import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
+import app.caloriecount.ui.common.ServingFields
+import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.format.formatDayHeader
 import kotlinx.coroutines.launch
@@ -26,7 +33,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DayScreen(
     viewModel: DayViewModel,
-    addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (List<FoodEntry>) -> Unit) -> Unit,
+    addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     backupBanner: @Composable () -> Unit = {},
 ) {
@@ -97,15 +104,22 @@ fun DayScreen(
                 items(s.entries, key = { it.id }) { e ->
                     ListItem(
                         modifier = Modifier.clickable { editing = e },
-                        headlineContent = { Text(e.name) },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${formatCalories(e.calories)} Cal")
+                        headlineContent = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(e.name, Modifier.weight(1f))
+                                Text("${formatCalories(e.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        },
+                        // A second line of its own, so the buttons fit next to long names on narrow screens.
+                        supportingContent = {
+                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AmountStepper(e, onChange = { viewModel.changeAmount(e, it) })
+                                Spacer(Modifier.weight(1f))
                                 TextButton(onClick = {
                                     viewModel.delete(e)
                                     scope.launch {
                                         snackbar.currentSnackbarData?.dismiss()
-                                        val r = snackbar.showSnackbar("Deleted", actionLabel = "Undo", withDismissAction = false)
+                                        val r = snackbar.showUndo("Deleted")
                                         if (r == SnackbarResult.ActionPerformed) viewModel.undoDelete()
                                     }
                                 }) { Text("Delete") }
@@ -144,7 +158,7 @@ fun DayScreen(
         addFoodSheet(s.date, { showAdd = false }) { added ->
             scope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("Added", actionLabel = "Undo", withDismissAction = false)
+                val r = snackbar.showUndo("Added")
                 if (r == SnackbarResult.ActionPerformed) viewModel.undoAdded(added)
             }
         }
@@ -152,23 +166,46 @@ fun DayScreen(
 
     editing?.let { e ->
         var name by remember(e.id) { mutableStateOf(e.name) }
-        var cal by remember(e.id) { mutableStateOf(e.calories.toString()) }
+        val texts = remember(e.id) { servingTexts(e.serving) }
+        var cal by remember(e.id) { mutableStateOf(texts.first) }
+        var per by remember(e.id) { mutableStateOf(texts.second) }
+        var amount by remember(e.id) { mutableStateOf(texts.third) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("Edit entry") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(
-                        cal, { cal = it }, label = { Text("Calories") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
                 }
             },
             confirmButton = {
-                TextButton(onClick = { if (viewModel.updateEntry(e, name, cal)) editing = null }) { Text("Save") }
+                TextButton(
+                    onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) editing = null },
+                    enabled = name.isNotBlank() && parseServing(cal, per, amount) != null,
+                ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Goes away after 10 seconds. By default a message with an action stays, and this one covers "+ Add food". */
+private suspend fun SnackbarHostState.showUndo(message: String): SnackbarResult =
+    showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+
+@Composable
+private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ArrowButton(
+            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
+        )
+        Text(
+            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
+        )
+        ArrowButton(
+            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
         )
     }
 }

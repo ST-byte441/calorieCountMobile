@@ -1,6 +1,7 @@
 package app.caloriecount.domain
 
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.serving
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -16,7 +17,13 @@ fun toFtsQuery(input: String): String? {
     return tokens.joinToString(" ") { "$it*" }
 }
 
-data class Suggestion(val name: String, val calories: Int, val useCount: Int, val lastUsed: LocalDate)
+data class Suggestion(val name: String, val serving: Serving, val useCount: Int, val lastUsed: LocalDate)
+
+/** Foods with a serving size come back with the last helping, not the day's running total; everything else starts at 1. */
+private fun usualServing(last: FoodEntry): Serving {
+    val amount = if (last.labelPer > 1) last.portion else 1.0
+    return last.serving.copy(amount = amount).takeIf { it.total != null } ?: last.serving
+}
 
 fun buildSuggestions(
     entries: List<FoodEntry>,
@@ -29,9 +36,11 @@ fun buildSuggestions(
     return entries
         .groupBy { normalizeName(it.name) }
         .filterKeys { it !in hidden }
-        .map { (_, group) ->
+        .mapNotNull { (_, group) ->
             val latest = group.maxWith(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
-            Suggestion(latest.name, latest.calories, group.size, latest.date)
+            // Edited backups can hold entries above the calorie limit, which can't be added again.
+            val serving = usualServing(latest).takeIf { it.total != null } ?: return@mapNotNull null
+            Suggestion(latest.name, serving, group.size, latest.date)
         }
         .sortedWith(
             compareBy<Suggestion> { prefix == null || !normalizeName(it.name).startsWith(prefix) }

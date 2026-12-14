@@ -3,16 +3,18 @@ package app.caloriecount.ui.addfood
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.domain.Suggestion
+import app.caloriecount.domain.formatAmount
+import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.format.formatCalories
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,20 +22,22 @@ import app.caloriecount.ui.format.formatCalories
 fun AddFoodSheet(
     viewModel: AddFoodViewModel,
     onDismiss: () -> Unit,
-    onSuggestionAdded: (List<FoodEntry>) -> Unit,
+    onSuggestionAdded: (SuggestionAdd) -> Unit,
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val added by viewModel.lastAdded.collectAsStateWithLifecycle()
     val close = { viewModel.reset(); onDismiss() }
     LaunchedEffect(s.mode) {
         if (s.mode == AddFoodMode.Saved) {
-            if (added.isNotEmpty()) onSuggestionAdded(added)
+            added?.let(onSuggestionAdded)
             close()
         }
     }
-    ModalBottomSheet(onDismissRequest = close) {
+    // Half-open, the Save button could sit below the edge of a short screen.
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(),
+            Modifier.imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val m = s.mode) {
@@ -56,10 +60,9 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
         modifier = Modifier.fillMaxWidth(),
     )
     if (showManual) {
-        OutlinedTextField(
-            s.manualCalories, vm::onManualCaloriesChange, label = { Text("Calories") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+        ServingFields(
+            s.manualCalories, s.manualPer, s.manualAmount,
+            vm::onManualCaloriesChange, vm::onManualPerChange, vm::onManualAmountChange,
         )
     }
     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -73,11 +76,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
     }
     val list = if (s.text.isBlank()) s.quickAdd else s.suggestions
     list.forEach { sug ->
-        SuggestionRow(sug, onAdd = { vm.addSuggestion(sug) }, onEdit = {
-            vm.onTextChange(sug.name)
-            vm.onManualCaloriesChange(sug.calories.toString())
-            vm.showManualField()
-        }, onHide = { vm.hideSuggestion(sug) })
+        SuggestionRow(sug, onAdd = { vm.addSuggestion(sug) }, onEdit = { vm.editSuggestion(sug) }, onHide = { vm.hideSuggestion(sug) })
     }
 }
 
@@ -88,8 +87,8 @@ private fun SuggestionRow(s: Suggestion, onAdd: () -> Unit, onEdit: () -> Unit, 
     Box {
         ListItem(
             modifier = Modifier.combinedClickable(onClick = onAdd, onLongClick = { menu = true }),
-            headlineContent = { Text(s.name) },
-            trailingContent = { Text("${formatCalories(s.calories)} Cal") },
+            headlineContent = { Text(if (s.serving.amount == 1.0) s.name else "${s.name} × ${formatAmount(s.serving.amount)}") },
+            trailingContent = { Text("${formatCalories(s.serving.total ?: 0)} Cal") },
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Edit before adding") }, onClick = { menu = false; onEdit() })
@@ -101,18 +100,20 @@ private fun SuggestionRow(s: Suggestion, onAdd: () -> Unit, onEdit: () -> Unit, 
 @Composable
 private fun ReviewContent(m: AddFoodMode.Review, canSave: Boolean, vm: AddFoodViewModel) {
     m.items.forEachIndexed { i, item ->
+        if (i > 0) HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 item.name, { vm.editItem(i, item.copy(name = it)) }, label = { Text("Name") },
                 singleLine = true, modifier = Modifier.weight(1f), isError = item.name.isBlank(),
             )
-            OutlinedTextField(
-                item.caloriesText, { vm.editItem(i, item.copy(caloriesText = it)) }, label = { Text("Calories") },
-                singleLine = true, modifier = Modifier.width(110.dp), isError = !item.isValid,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
             TextButton(onClick = { vm.removeItem(i) }) { Text("Remove") }
         }
+        ServingFields(
+            item.caloriesText, item.perText, item.amountText,
+            { vm.editItem(i, item.copy(caloriesText = it)) },
+            { vm.editItem(i, item.copy(perText = it)) },
+            { vm.editItem(i, item.copy(amountText = it)) },
+        )
     }
     Button(onClick = vm::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
 }

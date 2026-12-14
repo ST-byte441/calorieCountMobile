@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 class BackupCodecTest {
     private fun file(
-        version: Int = 1,
+        version: Int = BACKUP_FORMAT_VERSION,
         entries: List<FoodEntryDto> = listOf(FoodEntryDto(1, "2026-12-10", "Toast", 200, "MANUAL", "2026-12-10T08:00:00Z")),
         fasts: List<String> = emptyList(),
         weights: List<WeightDto> = emptyList(),
@@ -26,8 +26,8 @@ class BackupCodecTest {
     }
 
     @Test fun newerVersionRejected() {
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 2))))
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 2, "somethingNew": true}"""))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 3))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 3, "somethingNew": true}"""))
     }
 
     @Test fun invalidInputs() {
@@ -55,6 +55,21 @@ class BackupCodecTest {
             ))),
         )
         bad.forEachIndexed { i, t -> assertEquals("case $i", DecodeResult.Invalid, BackupCodec.decode(t)) }
+    }
+
+    @Test fun badServingsRejected() {
+        fun decode(labelCalories: Int?, per: Double, amount: Double) = BackupCodec.decode(
+            BackupCodec.encode(
+                file(entries = listOf(FoodEntryDto(1, "2026-12-10", "x", 625, "MANUAL", "2026-12-10T08:00:00Z", labelCalories, per, amount))),
+            ),
+        )
+        assertTrue(decode(500, 4.0, 5.0) is DecodeResult.Ok)
+        assertEquals(DecodeResult.Invalid, decode(500, 0.0, 5.0))
+        assertEquals(DecodeResult.Invalid, decode(500, 4.0, -1.0))
+        assertEquals(DecodeResult.Invalid, decode(-5, 4.0, 5.0))
+        assertEquals(DecodeResult.Invalid, decode(500, 4.0, 6.0)) // would be 750
+        val badPortion = FoodEntryDto(1, "2026-12-10", "x", 1, "MANUAL", "2026-12-10T08:00:00Z", portion = 0.0)
+        assertEquals(DecodeResult.Invalid, BackupCodec.decode(BackupCodec.encode(file(entries = listOf(badPortion)))))
     }
 
     @Test fun weightBoundsAccepted() {

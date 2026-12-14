@@ -3,13 +3,18 @@ package app.caloriecount.ui.day
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Today
+import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.format.remainingText
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +62,7 @@ class DayViewModel(
     private val confirmFlag = MutableStateFlow(false)
     /** The month the open calendar shows; null while it is closed. */
     private val calendarMonth = MutableStateFlow<YearMonth?>(null)
-    private var lastDeleted: FoodEntry? = null
+    private var lastDelete: Deferred<FoodEntry?>? = null
 
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
@@ -151,26 +156,29 @@ class DayViewModel(
 
     fun dismissFastDayConfirm() { confirmFlag.value = false }
 
-    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String): Boolean {
+    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String): Boolean {
         val trimmed = name.trim()
-        val cal = caloriesText.trim().toIntOrNull()
-        if (trimmed.isEmpty() || cal == null || cal !in 0..20000) return false
-        viewModelScope.launch { days.updateEntry(entry.copy(name = trimmed, calories = cal)) }
+        val serving = parseServing(caloriesText, perText, amountText)
+        if (trimmed.isEmpty() || serving == null) return false
+        viewModelScope.launch { days.updateEntry(entry.copy(name = trimmed).withServing(serving)) }
         return true
     }
 
+    fun changeAmount(entry: FoodEntry, delta: Int) {
+        viewModelScope.launch { days.changeAmount(entry.id, delta) }
+    }
+
     fun delete(entry: FoodEntry) {
-        lastDeleted = entry
-        viewModelScope.launch { days.deleteEntry(entry) }
+        lastDelete = viewModelScope.async { days.deleteEntry(entry) }
     }
 
     fun undoDelete() {
-        val e = lastDeleted ?: return
-        lastDeleted = null
-        viewModelScope.launch { days.restoreEntry(e) }
+        val delete = lastDelete ?: return
+        lastDelete = null
+        viewModelScope.launch { delete.await()?.let { days.restoreEntry(it) } }
     }
 
-    fun undoAdded(entries: List<FoodEntry>) {
-        viewModelScope.launch { entries.forEach { days.deleteEntry(it) } }
+    fun undoAdded(add: SuggestionAdd) {
+        viewModelScope.launch { days.undo(add) }
     }
 }

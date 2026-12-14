@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.db.*
+import app.caloriecount.domain.Serving
 import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SecretKeyProvider
 import app.caloriecount.settings.SettingsStore
@@ -71,12 +72,35 @@ class BackupRepositoryTest {
         assertFalse(s2.settings.first().autoBackupEnabled)
     }
 
+    @Test fun version1FileImports() = runTest {
+        val text = """{"formatVersion": 1, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [
+            {"id": 4, "date": "2026-12-10", "name": "Toast", "calories": 200, "source": "MANUAL", "createdAt": "2026-12-10T08:00:00Z"}
+            ], "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val db = newDb()
+        BackupRepository(db, newSettings("v1")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        val e = db.foodDao().all().single()
+        assertEquals(200, e.calories)
+        assertEquals(Serving(200), e.serving)
+    }
+
+    @Test fun servingsRoundTrip() = runTest {
+        val db1 = newDb()
+        val e = FoodEntry(1, LocalDate.of(2026, 12, 10), "Dumplings", 0, EntrySource.MANUAL, Instant.parse("2026-12-10T08:00:00Z"))
+            .withServing(Serving(500, 4.0, 10.0)).copy(portion = 5.0)
+        db1.foodDao().insertAll(listOf(e))
+        val text = BackupCodec.encode(BackupRepository(db1, newSettings("s1")).snapshot(now))
+        val db2 = newDb()
+        BackupRepository(db2, newSettings("s2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(listOf(e), db2.foodDao().all())
+    }
+
     @Test fun replaceAllOverwritesExistingDataAndKeepsDeviceSettings() = runTest {
         val db = newDb(); val s = newSettings("c")
         seed(db, s)
         s.setBackupFolder("content://folder")
         val repo = BackupRepository(db, s)
-        val empty = BackupFile(1, now.toString(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SettingsDto(null, true))
+        val empty = BackupFile(BACKUP_FORMAT_VERSION, now.toString(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SettingsDto(null, true))
         repo.replaceAll(empty)
         assertEquals(empty, repo.snapshot(now))
         assertNull(s.settings.first().goalWeightLb)
@@ -129,7 +153,7 @@ class BackupRepositoryTest {
         }
         val weights = (0 until 58).map { WeightDto(start.plusDays(it * 4L).toString(), 180.0) }
         val fasts = listOf(250L, 260L, 270L).map { start.plusDays(it).toString() }
-        val file = BackupFile(1, now.toString(), entries, fasts, weights, emptyList(), emptyList(), SettingsDto(null, true))
+        val file = BackupFile(BACKUP_FORMAT_VERSION, now.toString(), entries, fasts, weights, emptyList(), emptyList(), SettingsDto(null, true))
         assertEquals(
             ImportPreview(412, 58, 3, start, end),
             BackupRepository(newDb(), newSettings("f")).preview(file),

@@ -22,8 +22,14 @@ interface FoodDao {
     @Query("SELECT date FROM food_entry ORDER BY date LIMIT 1")
     fun observeFirstDate(): Flow<LocalDate?>
 
+    @Query("SELECT * FROM food_entry WHERE date = :date ORDER BY createdAt, id")
+    suspend fun forDate(date: LocalDate): List<FoodEntry>
+
     @Query("SELECT COUNT(*) FROM food_entry WHERE date = :date")
     suspend fun countForDate(date: LocalDate): Int
+
+    @Query("SELECT * FROM food_entry WHERE id = :id")
+    suspend fun byId(id: Long): FoodEntry?
 
     @Insert suspend fun insertAll(entries: List<FoodEntry>): List<Long>
     @Update suspend fun update(entry: FoodEntry)

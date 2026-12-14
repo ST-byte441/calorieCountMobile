@@ -2,6 +2,7 @@ package app.caloriecount.domain
 
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.withServing
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
@@ -35,9 +36,29 @@ class SuggestionsTest {
             emptySet(), null, dec12, 5,
         )
         assertEquals(1, r.size)
-        assertEquals(210, r[0].calories)
+        assertEquals(Serving(210), r[0].serving)
         assertEquals(2, r[0].useCount)
         assertEquals(dec10, r[0].lastUsed)
+    }
+
+    private fun suggested(serving: Serving) =
+        buildSuggestions(listOf(e("Food", 0, dec1).withServing(serving)), emptySet(), null, dec12, 5).single().serving
+
+    @Test fun labelFoodKeepsLastAmount() = assertEquals(Serving(500, 4.0, 5.0), suggested(Serving(500, 4.0, 5.0)))
+
+    @Test fun plainFoodStartsAtOne() {
+        val s = suggested(Serving(5, 1.0, 2.0))
+        assertEquals(Serving(5), s)
+        assertEquals(5, s.total)
+    }
+
+    /** One whole unit of this would be over the calorie limit. */
+    @Test fun keepsLastAmountWhenOneIsTooMuch() = assertEquals(Serving(20000, 0.5, 0.5), suggested(Serving(20000, 0.5, 0.5)))
+
+    /** Only an edited backup can hold such an entry, and it can't be added again. */
+    @Test fun foodsOverTheCalorieLimitAreLeftOut() {
+        val r = buildSuggestions(listOf(e("Feast", 25000, dec10), e("Bagel", 300, dec1)), emptySet(), null, dec12, 5)
+        assertEquals(listOf("Bagel"), r.map { it.name })
     }
 
     @Test fun portionsStaySeparate() {

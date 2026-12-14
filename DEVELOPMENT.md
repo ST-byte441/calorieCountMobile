@@ -20,6 +20,16 @@ export JAVA_HOME=$HOME/.local/jdk-21 ANDROID_HOME=$HOME/Android/Sdk PATH=$HOME/.
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+### Checking AI estimates against the real service
+
+The normal tests use canned replies, so after changing the prompt or the model, also run the live check. It uses paid
+API credit (a few short requests) and is skipped unless the key is set:
+
+```
+read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+./gradlew :app:testDebugUnitTest --tests '*EstimatorLiveCheck*' --rerun -i
+```
+
 ## Creating the release keystore (once, done by you)
 
 The keystore needs your own password, so run this yourself:

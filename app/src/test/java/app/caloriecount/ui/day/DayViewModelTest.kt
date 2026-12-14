@@ -8,8 +8,10 @@ import app.caloriecount.data.DayRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarMark
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -101,18 +103,50 @@ class DayViewModelTest {
         assertEquals(listOf(e), v.await { it.entries.size == 1 }.entries)
     }
 
+    @Test fun deleteUndoKeepsLatestAmount() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Coffee", 5)), EntrySource.MANUAL)[0]
+        val v = vm()
+        v.await { it.entries.size == 1 }
+        v.changeAmount(e, 1)
+        v.delete(e) // still the row from before the tap
+        v.await { it.entries.isEmpty() }
+        v.undoDelete()
+        val back = v.await { it.entries.size == 1 }.entries.single()
+        assertEquals(e.withServing(Serving(5, 1.0, 2.0)), back)
+    }
+
+    @Test fun undoAddedTakesBackTheMerge() = runTest {
+        val first = repo.addSuggestion(dec12, "Coffee", Serving(5))
+        val second = repo.addSuggestion(dec12, "Coffee", Serving(5))
+        val v = vm()
+        v.await { it.total == 10 }
+        v.undoAdded(second)
+        assertEquals(listOf(first.entry), v.await { it.total == 5 }.entries)
+    }
+
     @Test fun editEntry() = runTest {
         val e = repo.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.LLM)[0]
         val v = vm()
         v.await { it.entries.size == 1 }
-        assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150"))
+        assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150", "", ""))
         val changed = v.await { it.entries.firstOrNull()?.calories == 150 }.entries[0]
-        assertEquals(e.copy(name = "Latte, 12 fl oz", calories = 150), changed)
-        assertFalse(v.updateEntry(changed, "Latte", "abc"))
-        assertFalse(v.updateEntry(changed, "  ", "100"))
-        assertFalse(v.updateEntry(changed, "Latte", "20001"))
-        assertFalse(v.updateEntry(changed, "Latte", "-1"))
+        assertEquals(e.copy(name = "Latte, 12 fl oz").withServing(Serving(150)), changed)
+        assertFalse(v.updateEntry(changed, "Latte", "abc", "", ""))
+        assertFalse(v.updateEntry(changed, "  ", "100", "", ""))
+        assertFalse(v.updateEntry(changed, "Latte", "20001", "", ""))
+        assertFalse(v.updateEntry(changed, "Latte", "-1", "", ""))
         assertEquals(changed, v.await { true }.entries[0])
+    }
+
+    @Test fun editServing() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Dumplings", Serving(500, 4.0, 5.0))), EntrySource.MANUAL)[0]
+        val v = vm()
+        v.await { it.total == 625 }
+        assertTrue(v.updateEntry(e, "Dumplings", "500", "4", "6"))
+        val changed = v.await { it.total == 750 }.entries.single()
+        assertEquals(e.withServing(Serving(500, 4.0, 6.0)), changed)
+        assertFalse(v.updateEntry(changed, "Dumplings", "500", "0", "6"))
+        assertEquals(changed, v.await { true }.entries.single())
     }
 
     @Test fun cannotGoPastToday() = runTest {

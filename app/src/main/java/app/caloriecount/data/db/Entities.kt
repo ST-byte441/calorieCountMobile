@@ -1,10 +1,12 @@
 package app.caloriecount.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.caloriecount.domain.Serving
 import java.time.Instant
 import java.time.LocalDate
 
@@ -15,9 +17,24 @@ data class FoodEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: LocalDate,
     val name: String,
+    /** The total eaten. Derived from the three label columns: change it through [withServing] only. */
     val calories: Int,
     val source: EntrySource,
     val createdAt: Instant,
+    @ColumnInfo(defaultValue = "0") val labelCalories: Int = calories,
+    @ColumnInfo(defaultValue = "1") val labelPer: Double = 1.0,
+    @ColumnInfo(defaultValue = "1") val amount: Double = 1.0,
+    /** What one helping was. Differs from [amount] once repeats are added, and is what suggestions offer again. */
+    @ColumnInfo(defaultValue = "1") val portion: Double = amount,
+)
+
+val FoodEntry.serving: Serving get() = Serving(labelCalories, labelPer, amount)
+
+fun FoodEntry.withServing(s: Serving): FoodEntry = copy(
+    calories = requireNotNull(s.total) { "Calories must be in 0..20000" },
+    labelCalories = s.calories, labelPer = s.per, amount = s.amount,
+    // Until a repeat is added, changing the amount corrects the helping itself.
+    portion = if (portion == amount) s.amount else portion,
 )
 
 @Fts4(contentEntity = FoodEntry::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)

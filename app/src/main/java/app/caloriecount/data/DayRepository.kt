@@ -5,15 +5,20 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.serving
+import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Period
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.buildDaySummaries
 import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
 import app.caloriecount.domain.goalFor
+import app.caloriecount.domain.normalizeName
+import app.caloriecount.domain.roundAmount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
@@ -21,7 +26,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-data class NewEntry(val name: String, val calories: Int)
+data class NewEntry(val name: String, val serving: Serving) {
+    constructor(name: String, calories: Int) : this(name, Serving(calories))
+}
+
+/** The row after adding a suggestion, and how it was [before]; null when the add made a new row. */
+data class SuggestionAdd(val entry: FoodEntry, val before: FoodEntry?)
 
 data class DayView(
     val date: LocalDate,
@@ -73,18 +83,47 @@ class DayRepository(
 
     /** Returns the inserted rows with their generated ids. */
     suspend fun addEntries(date: LocalDate, items: List<NewEntry>, source: EntrySource): List<FoodEntry> {
-        val cleaned = items.map { NewEntry(it.name.trim(), it.calories) }
+        val cleaned = items.map { it.copy(name = it.name.trim()) }
         require(cleaned.all { it.name.isNotEmpty() }) { "Entry name must not be blank" }
-        require(cleaned.all { it.calories in 0..20000 }) { "Calories must be in 0..20000" }
+        require(cleaned.all { it.serving.total != null }) { "Calories must be in 0..20000" }
         if (cleaned.isEmpty()) return emptyList()
         return db.withTransaction {
             fastDao.delete(date)
             val now = clock().truncatedTo(ChronoUnit.MILLIS) // DB stores epoch millis
             val rows = cleaned.map {
-                FoodEntry(date = date, name = it.name, calories = it.calories, source = source, createdAt = now)
+                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now).withServing(it.serving)
             }
             val ids = foodDao.insertAll(rows)
             rows.zip(ids) { row, id -> row.copy(id = id) }
+        }
+    }
+
+    /** Adds to the latest entry that day with the same name and label, or makes a new one. */
+    suspend fun addSuggestion(date: LocalDate, name: String, serving: Serving): SuggestionAdd = db.withTransaction {
+        val match = foodDao.forDate(date).lastOrNull {
+            normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
+        }
+        val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
+        if (match != null && combined?.total != null) {
+            val merged = match.withServing(combined).copy(portion = serving.amount)
+            foodDao.update(merged)
+            SuggestionAdd(merged, match)
+        } else {
+            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL).single(), null)
+        }
+    }
+
+    /** Takes [add] back. Later taps on + and − are kept, and an entry since edited or deleted is left alone. */
+    suspend fun undo(add: SuggestionAdd) {
+        val before = add.before ?: return foodDao.delete(add.entry)
+        db.withTransaction {
+            val now = foodDao.byId(add.entry.id)
+            if (now == add.entry) {
+                foodDao.update(before)
+            } else if (now != null && now.name == before.name && now.serving.copy(amount = before.amount) == before.serving) {
+                val without = now.serving.copy(amount = roundAmount(now.amount - (add.entry.amount - before.amount)))
+                if (without.total != null) foodDao.update(now.withServing(without).copy(portion = before.portion))
+            }
         }
     }
 
@@ -101,7 +140,19 @@ class DayRepository(
 
     suspend fun updateEntry(entry: FoodEntry) = foodDao.update(entry)
 
-    suspend fun deleteEntry(entry: FoodEntry) = foodDao.delete(entry)
+    /** Adds [delta] units. Does nothing if the entry is gone or the result isn't allowed. */
+    suspend fun changeAmount(id: Long, delta: Int) {
+        db.withTransaction {
+            val entry = foodDao.byId(id)
+            val serving = entry?.serving?.step(delta)
+            if (entry != null && serving != null) foodDao.update(entry.withServing(serving))
+        }
+    }
+
+    /** Returns the row as it was stored, which can be newer than [entry]; null if it was already gone. */
+    suspend fun deleteEntry(entry: FoodEntry): FoodEntry? = db.withTransaction {
+        foodDao.byId(entry.id)?.also { foodDao.delete(it) }
+    }
 
     suspend fun restoreEntry(entry: FoodEntry) {
         db.withTransaction {
