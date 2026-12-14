@@ -48,6 +48,8 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 
 - **AI calorie estimates:** type something like "2 slices of pepperoni pizza" and review or edit each item before saving.
 - **Manual entry:** enter a food and its calories yourself.
+- **Servings:** copy the calories from a label (500 per 4) and enter how many you had. The app does the math.
+- **Amounts:** use + and − on an entry when you have more of the same thing.
 - **Suggestions:** quickly add foods you've logged before, and hide ones you don't want to see.
 - **Daily goal:** see each day's food against your goal. Earlier days keep the goal they had.
 - **Fast days:** mark a day as a fast so it isn't counted as a day you forgot to log.
