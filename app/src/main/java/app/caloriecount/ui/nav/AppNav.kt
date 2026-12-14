@@ -1,5 +1,9 @@
 package app.caloriecount.ui.nav
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -9,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -43,6 +48,9 @@ import app.caloriecount.ui.day.BackupFailureBanner
 import app.caloriecount.ui.settings.SettingsScreen
 import app.caloriecount.ui.settings.SettingsViewModel
 import app.caloriecount.ui.settings.shouldShowBackupBanner
+import app.caloriecount.ui.update.UpdateBanner
+import app.caloriecount.ui.update.UpdateSection
+import app.caloriecount.ui.update.shouldShowUpdateBanner
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -133,7 +141,36 @@ fun AppNav() {
                         }
                     },
                 )
-                SettingsScreen(vm, container.today.date())
+                val updates = container.updates
+                val updateState by updates.state.collectAsStateWithLifecycle()
+                val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+                val scope = rememberCoroutineScope()
+                val allowInstalls = rememberAllowInstalls()
+                SettingsScreen(vm, container.today.date(), updateSection = {
+                    UpdateSection(
+                        updateState, updates.installedVersion, appSettings.autoUpdateCheck,
+                        onAutoCheckChange = { on -> scope.launch { container.settings.setAutoUpdateCheck(on) } },
+                        onCheckNow = updates::checkNow, onUpdate = updates::update,
+                        onCancel = updates::cancel, onAllow = allowInstalls,
+                    )
+                })
+            }
+        }
+    }
+}
+
+/** Opens the Android page where the user allows this app to install its updates. */
+@Composable
+private fun rememberAllowInstalls(): () -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null)),
+                )
+            } catch (_: ActivityNotFoundException) {
+                // Some devices have no such page. The banner stays, with its Cancel button.
             }
         }
     }
@@ -152,11 +189,22 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+    val loadedSettings by container.settings.settings.collectAsStateWithLifecycle(null)
+    val appSettings = loadedSettings ?: AppSettings()
     val scope = rememberCoroutineScope()
+    val updates = container.updates
+    val updateState by updates.state.collectAsStateWithLifecycle()
+    val allowInstalls = rememberAllowInstalls()
     DayScreen(vm, backupBanner = {
         if (shouldShowBackupBanner(appSettings)) {
             BackupFailureBanner(onFix = onFixBackup, onDismiss = { scope.launch { container.settings.dismissBackupBanner() } })
+        }
+        // Wait for the settings, or a dismissed banner would flash every time this screen opens.
+        if (loadedSettings != null && shouldShowUpdateBanner(updateState, appSettings.dismissedUpdateVersion)) {
+            UpdateBanner(
+                updateState, onUpdate = updates::update, onLater = updates::dismiss,
+                onCancel = updates::cancel, onAllow = allowInstalls,
+            )
         }
     }, addFoodSheet = { d, onDismiss, onAdded ->
         val addVm: AddFoodViewModel = viewModel(

@@ -12,8 +12,14 @@ with AI, or enter the calories yourself. There's no account, and your log is sto
 2. Open the file. If Android asks, allow installs from the app you opened it with.
 3. Tap **Install**.
 
-To update, download the latest APK and install it over the existing app. Your data is kept. Don't uninstall first,
-because that deletes your data. Older versions are on the
+### Update
+
+The app checks for a new version once a day when you open it. When there is one, tap **Update** on the Today screen or
+in **Settings**. The first time, Android asks you to allow Calorie Tracker to install updates.
+
+Versions 1.1 and older don't have this. To update those, download the latest APK and install it over the existing app.
+
+Either way your data is kept. Don't uninstall first, because that deletes your data. Older versions are on the
 [Releases page](https://github.com/ST-byte441/calorieCountMobile/releases).
 
 ### First run
@@ -53,6 +59,8 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 ## Privacy
 
 - Food descriptions are sent to Anthropic only when you use **Estimate with AI**.
+- The app contacts GitHub to check for and download updates. No food, weight or API key data is sent. To stop the daily
+  check, turn off **Check automatically** in **Settings**.
 - Your API key is stored encrypted on your phone and is never included in backups.
 - If Android's own backup is turned on, it can include your food log and settings.
 - Exported backup files aren't encrypted, so keep them somewhere private.
@@ -73,6 +81,7 @@ app/
     │   │   ├── domain/      Goals, day states, periods, stats and suggestions
     │   │   ├── llm/         AI calorie estimates (Anthropic API)
     │   │   ├── settings/    App settings and encrypted API key storage
+    │   │   ├── update/      In-app updates from GitHub Releases
     │   │   └── ui/          Compose screens and view models
     │   │       ├── addfood/
     │   │       ├── day/
@@ -80,6 +89,7 @@ app/
     │   │       ├── nav/
     │   │       ├── settings/
     │   │       ├── trends/
+    │   │       ├── update/
     │   │       └── weight/
     │   └── res/             Strings, theme and Android backup rules
     └── test/                Unit tests

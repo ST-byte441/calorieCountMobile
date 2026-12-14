@@ -1,6 +1,9 @@
 package app.caloriecount.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.caloriecount.update.Release
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -30,5 +33,29 @@ class SettingsStoreTest {
         assertNull(r.lastBackupError)
         assertEquals(t, r.lastBackupAt)
         assertFalse(r.backupBannerDismissed)
+    }
+
+    @Test
+    fun updateFieldsRoundTrip() = runTest {
+        val s = store()
+        val release = Release("1.2", "- \"Notes\"\n", "https://example.com/a.apk", 5, "ab")
+        assertEquals(AppSettings(), s.settings.first())
+        s.setAutoUpdateCheck(false)
+        s.recordUpdateCheck(Instant.parse("2026-12-12T10:00:00Z"), release)
+        s.dismissUpdate("1.2")
+        val r = s.settings.first()
+        assertFalse(r.autoUpdateCheck)
+        assertEquals(Instant.parse("2026-12-12T10:00:00Z"), r.lastUpdateCheckAt)
+        assertEquals(release, r.cachedRelease)
+        assertEquals("1.2", r.dismissedUpdateVersion)
+        s.recordUpdateCheck(Instant.parse("2026-12-13T10:00:00Z"), null)
+        assertNull(s.settings.first().cachedRelease)
+    }
+
+    @Test
+    fun unreadableCachedReleaseIsNull() = runTest {
+        val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
+        ds.edit { it[stringPreferencesKey("cached_release")] = "{broken" }
+        assertNull(SettingsStore(ds).settings.first().cachedRelease)
     }
 }

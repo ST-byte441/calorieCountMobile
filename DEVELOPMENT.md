@@ -70,9 +70,14 @@ Either:
 
 ## Publishing a release
 
+Publishing a release offers it to everyone who has version 1.2 or newer, so publish only what they should install.
+The app's updater needs the tag to be `v` followed by `versionName` (such as `v1.2`), the file to be named
+`calorieCount.apk`, and the APK to be signed with the same keystore and have a higher `versionCode`. Drafts and
+prereleases aren't offered.
+
 1. Increase `versionCode` and `versionName` in `app/build.gradle.kts`, then commit and push.
 2. Build and verify the signed APK as described above.
-3. Publish it, keeping the filename `calorieCount.apk` so the README's download link keeps working:
+3. Publish it, keeping the filename `calorieCount.apk` so the updater and the README's download link keep working:
 
 ```
 cp app/build/outputs/apk/release/app-release.apk /tmp/calorieCount.apk

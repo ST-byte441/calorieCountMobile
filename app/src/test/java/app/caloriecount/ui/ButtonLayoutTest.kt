@@ -1,5 +1,7 @@
 package app.caloriecount.ui
 
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,6 +14,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import app.caloriecount.MainActivity
+import app.caloriecount.ui.update.UpdateBanner
+import app.caloriecount.update.Release
+import app.caloriecount.update.UpdateState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,4 +73,13 @@ class ButtonLayoutTest {
 
     @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
     fun settingsNarrowLargeText() { openTab("Settings"); assertButtonsOnOneLine("Export now", "Import") }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun updateBannerNarrowLargeText() {
+        val release = Release("1.10.12", "- Notes", "", 1, "")
+        rule.runOnUiThread {
+            rule.activity.setContent { MaterialTheme { UpdateBanner(UpdateState.Available(release), {}, {}, {}, {}) } }
+        }
+        assertButtonsOnOneLine("Later", "Update")
+    }
 }
