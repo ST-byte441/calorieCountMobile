@@ -35,7 +35,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 foodEntries = db.foodDao().all().map {
                     FoodEntryDto(
                         it.id, it.date.toString(), it.name, it.calories, it.source.name, it.createdAt.toString(),
-                        it.labelCalories, it.labelPer, it.amount,
+                        it.labelCalories, it.labelPer, it.amount, it.portion,
                     )
                 },
                 fastDays = db.fastDayDao().all().map { it.date.toString() },
@@ -72,7 +72,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.foodDao().insertAll(file.foodEntries.map {
                 FoodEntry(
                     it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt),
-                    it.labelCalories ?: it.calories, it.labelPer, it.amount,
+                    it.labelCalories ?: it.calories, it.labelPer, it.amount, it.portion ?: it.amount,
                 )
             })
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })

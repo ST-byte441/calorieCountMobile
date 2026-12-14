@@ -25,11 +25,12 @@ data class Serving(val calories: Int, val per: Double = 1.0, val amount: Double 
 fun roundAmount(value: Double): Double =
     if (value.isFinite()) BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble() else value
 
-private val amountPattern = Regex("""\d{1,5}(\.\d{0,2})?|\.\d{1,2}""")
+private val amountPattern = Regex("""[0-9]{1,5}(\.[0-9]{0,2})?|\.[0-9]{1,2}""")
 
 /** Blank means 1; null when [text] isn't a positive number with at most 2 decimals. */
 fun parseAmount(text: String): Double? {
-    val t = text.trim()
+    // Arabic, Hindi and other digits become 0-9, because toDouble() throws on them.
+    val t = text.trim().map { if (it.isDigit()) '0' + it.digitToInt() else it }.joinToString("")
     if (t.isEmpty()) return 1.0
     return if (amountPattern.matches(t)) t.toDouble().takeIf { it > 0 } else null
 }

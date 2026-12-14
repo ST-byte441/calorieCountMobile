@@ -68,6 +68,8 @@ class BackupCodecTest {
         assertEquals(DecodeResult.Invalid, decode(500, 4.0, -1.0))
         assertEquals(DecodeResult.Invalid, decode(-5, 4.0, 5.0))
         assertEquals(DecodeResult.Invalid, decode(500, 4.0, 6.0)) // would be 750
+        val badPortion = FoodEntryDto(1, "2026-12-10", "x", 1, "MANUAL", "2026-12-10T08:00:00Z", portion = 0.0)
+        assertEquals(DecodeResult.Invalid, BackupCodec.decode(BackupCodec.encode(file(entries = listOf(badPortion)))))
     }
 
     @Test fun weightBoundsAccepted() {

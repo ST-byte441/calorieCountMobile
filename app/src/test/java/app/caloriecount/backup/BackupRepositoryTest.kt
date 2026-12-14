@@ -87,7 +87,7 @@ class BackupRepositoryTest {
     @Test fun servingsRoundTrip() = runTest {
         val db1 = newDb()
         val e = FoodEntry(1, LocalDate.of(2026, 12, 10), "Dumplings", 0, EntrySource.MANUAL, Instant.parse("2026-12-10T08:00:00Z"))
-            .withServing(Serving(500, 4.0, 5.0))
+            .withServing(Serving(500, 4.0, 10.0)).copy(portion = 5.0)
         db1.foodDao().insertAll(listOf(e))
         val text = BackupCodec.encode(BackupRepository(db1, newSettings("s1")).snapshot(now))
         val db2 = newDb()

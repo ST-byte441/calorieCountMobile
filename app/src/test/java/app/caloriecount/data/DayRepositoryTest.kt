@@ -231,4 +231,40 @@ class DayRepositoryTest {
         r.undo(merged)
         assertTrue(r.entries().isEmpty())
     }
+
+    private suspend fun suggested() = SuggestionRepository(db, today).quickAdd().single().serving
+
+    @Test fun repeatedSuggestionAddsTheSamePortion() = runTest {
+        val r = repo()
+        r.add("Dumplings", dumplings, dec11)
+        val totals = List(4) { r.addSuggestion(dec12, "Dumplings", suggested()).entry.amount }
+        assertEquals(listOf(5.0, 10.0, 15.0, 20.0), totals)
+        r.changeAmount(r.entries().single().id, 1)
+        assertEquals(5.0, suggested().amount, 0.0)
+    }
+
+    @Test fun correctedAmountBecomesThePortion() = runTest {
+        val r = repo()
+        r.changeAmount(r.add("Dumplings", dumplings).id, 1)
+        assertEquals(6.0, suggested().amount, 0.0)
+    }
+
+    @Test fun undoKeepsLaterTaps() = runTest {
+        val r = repo()
+        r.addSuggestion(dec12, "Coffee", Serving(5))
+        val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
+        r.changeAmount(merged.entry.id, 1)
+        r.undo(merged)
+        assertEquals(10 to 2.0, r.entries().single().let { it.calories to it.amount })
+    }
+
+    @Test fun undoKeepsLaterEdits() = runTest {
+        val r = repo()
+        r.addSuggestion(dec12, "Coffee", Serving(5))
+        val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
+        val edited = merged.entry.copy(name = "Latte").withServing(Serving(190))
+        r.updateEntry(edited)
+        r.undo(merged)
+        assertEquals(listOf(edited), r.entries())
+    }
 }

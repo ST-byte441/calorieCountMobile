@@ -29,6 +29,8 @@ data class FoodEntryDto(
     val labelCalories: Int? = null,
     val labelPer: Double = 1.0,
     val amount: Double = 1.0,
+    /** Null means the same as [amount]. */
+    val portion: Double? = null,
 )
 
 @Serializable data class WeightDto(val date: String, val weightLb: Double)

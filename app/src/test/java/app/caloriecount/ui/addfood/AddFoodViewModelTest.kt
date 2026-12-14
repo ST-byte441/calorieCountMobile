@@ -77,12 +77,15 @@ class AddFoodViewModelTest {
     }
 
     @After fun tearDown() {
-        // Let in-flight Room queries finish and resume on the test Main before it is reset.
-        val deadline = System.currentTimeMillis() + 5_000
-        while (suggestions.started.get() != suggestions.finished.get() && System.currentTimeMillis() < deadline) Thread.sleep(5)
-        Thread.sleep(50)
-        main.scheduler.advanceUntilIdle()
+        // Cancel first so no new query can start, then let the running ones finish while the test Main is still set.
         created.forEach { it.viewModelScope.cancel() }
+        val deadline = System.currentTimeMillis() + 5_000
+        do {
+            main.scheduler.advanceUntilIdle()
+            Thread.sleep(50)
+        } while (suggestions.started.get() != suggestions.finished.get() && System.currentTimeMillis() < deadline)
+        main.scheduler.advanceUntilIdle()
+        assertEquals("queries still running", suggestions.started.get(), suggestions.finished.get())
         db.close()
         Dispatchers.resetMain()
     }

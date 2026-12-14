@@ -35,6 +35,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("ALTER TABLE food_entry ADD COLUMN labelCalories INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE food_entry ADD COLUMN labelPer REAL NOT NULL DEFAULT 1")
         db.execSQL("ALTER TABLE food_entry ADD COLUMN amount REAL NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE food_entry ADD COLUMN portion REAL NOT NULL DEFAULT 1")
         db.execSQL("UPDATE food_entry SET labelCalories = calories")
     }
 }

@@ -26,6 +26,13 @@ class ServingTest {
         assertEquals(1.0, parseAmount("  "))
     }
 
+    /** Calories already accept these, and on Android a regex digit does too. */
+    @Test fun acceptsDigitsFromOtherKeyboards() {
+        assertEquals(5.0, parseAmount("٥"))
+        assertEquals(1.5, parseAmount("१.५"))
+        assertEquals(Serving(500, 4.0, 5.0), parseServing("٥٠٠", "٤", "٥"))
+    }
+
     @Test fun caloriesAreRequired() {
         for (bad in listOf("", "abc", "-1", "20001")) assertNull(bad, parseServing(bad, "", ""))
     }

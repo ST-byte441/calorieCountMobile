@@ -105,7 +105,7 @@ class DayRepository(
         }
         val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
         if (match != null && combined?.total != null) {
-            val merged = match.withServing(combined)
+            val merged = match.withServing(combined).copy(portion = serving.amount)
             foodDao.update(merged)
             SuggestionAdd(merged, match)
         } else {
@@ -113,9 +113,18 @@ class DayRepository(
         }
     }
 
-    /** Puts the day back as it was before [add]. An entry deleted in the meantime stays deleted. */
+    /** Takes [add] back. Later taps on + and − are kept, and an entry since edited or deleted is left alone. */
     suspend fun undo(add: SuggestionAdd) {
-        if (add.before == null) foodDao.delete(add.entry) else foodDao.update(add.before)
+        val before = add.before ?: return foodDao.delete(add.entry)
+        db.withTransaction {
+            val now = foodDao.byId(add.entry.id)
+            if (now == add.entry) {
+                foodDao.update(before)
+            } else if (now != null && now.name == before.name && now.serving.copy(amount = before.amount) == before.serving) {
+                val without = now.serving.copy(amount = roundAmount(now.amount - (add.entry.amount - before.amount)))
+                if (without.total != null) foodDao.update(now.withServing(without).copy(portion = before.portion))
+            }
+        }
     }
 
     suspend fun markFast(date: LocalDate): Boolean = db.withTransaction {

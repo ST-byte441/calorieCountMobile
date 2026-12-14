@@ -54,6 +54,7 @@ object BackupCodec {
                 total == null || total.compareTo(it.calories.toBigDecimal()) != 0
             }
         ) return false
+        if (f.foodEntries.any { it.portion != null && !(it.portion.isFinite() && it.portion > 0) }) return false
         f.foodEntries.forEach {
             Instant.parse(it.createdAt)
             EntrySource.valueOf(it.source)

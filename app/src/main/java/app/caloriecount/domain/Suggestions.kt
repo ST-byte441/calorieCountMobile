@@ -19,9 +19,11 @@ fun toFtsQuery(input: String): String? {
 
 data class Suggestion(val name: String, val serving: Serving, val useCount: Int, val lastUsed: LocalDate)
 
-/** Foods with a serving size come back with the last amount; everything else starts at 1. */
-private fun usualServing(last: Serving): Serving =
-    if (last.per > 1) last else last.copy(amount = 1.0).takeIf { it.total != null } ?: last
+/** Foods with a serving size come back with the last helping, not the day's running total; everything else starts at 1. */
+private fun usualServing(last: FoodEntry): Serving {
+    val amount = if (last.labelPer > 1) last.portion else 1.0
+    return last.serving.copy(amount = amount).takeIf { it.total != null } ?: last.serving
+}
 
 fun buildSuggestions(
     entries: List<FoodEntry>,
@@ -36,7 +38,7 @@ fun buildSuggestions(
         .filterKeys { it !in hidden }
         .map { (_, group) ->
             val latest = group.maxWith(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
-            Suggestion(latest.name, usualServing(latest.serving), group.size, latest.date)
+            Suggestion(latest.name, usualServing(latest), group.size, latest.date)
         }
         .sortedWith(
             compareBy<Suggestion> { prefix == null || !normalizeName(it.name).startsWith(prefix) }
