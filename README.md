@@ -19,9 +19,24 @@ because that deletes your data. Older versions are on the
 ### First run
 
 1. Open **Settings** and set your daily calorie goal (the default is 2,000).
-2. For AI estimates, add your own [Anthropic API key](https://platform.claude.com/). Anthropic bills usage to your
-   account. Everything else works without a key.
+2. For AI estimates, [add your own Anthropic API key](#add-your-anthropic-api-key). Everything else works without one.
 3. Choose a backup folder if you want automatic backups.
+
+### Add your Anthropic API key
+
+**Estimate with AI** uses your own Anthropic account, and Anthropic bills you for the usage. This is billed separately
+from a Claude subscription.
+
+1. Sign up or sign in at the [Claude Console](https://platform.claude.com/).
+2. On the [Billing page](https://platform.claude.com/settings/billing), choose **Buy credits**. If you leave auto-reload
+   off, estimates stop when the credits run out instead of charging you again.
+3. On the [API keys page](https://platform.claude.com/keys/api-keys), choose **Create key**. Copy the key right away,
+   because it's shown only once. If you set an expiry date, you'll need a new key after that.
+4. In the app, open **Settings**, tap **Add API key**, paste the key and tap **Save**. You'll see "Saved" and the last
+   four characters of your key.
+
+To replace or delete the key later, tap **Change** or **Remove** in **Settings**. Don't share your key: anyone who has
+it can spend your credits. If it leaks, delete it on the API keys page and create a new one.
 
 ## Features
 
