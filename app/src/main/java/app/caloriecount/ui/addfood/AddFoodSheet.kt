@@ -63,10 +63,13 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
         )
     }
     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Wraps whole buttons to a new line instead of squeezing their labels.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = vm::estimate, enabled = s.text.isNotBlank()) { Text("Estimate with AI") }
         OutlinedButton(onClick = vm::showManualField) { Text("Enter calories") }
-        if (showManual) Button(onClick = vm::save, enabled = s.canSave) { Text("Save") }
+    }
+    if (showManual) {
+        Button(onClick = vm::save, enabled = s.canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
     }
     val list = if (s.text.isBlank()) s.quickAdd else s.suggestions
     list.forEach { sug ->
