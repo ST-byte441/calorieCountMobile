@@ -64,7 +64,8 @@ class FoodDragState(val listState: LazyListState) {
 
     private val target: DropTarget? by derivedStateOf {
         when {
-            dragged?.folderId != null && removeBounds.contains(position) -> DropTarget.RemoveArea
+            // Also below the button, where nothing else could be meant.
+            dragged?.folderId != null && position.y >= removeBounds.top -> DropTarget.RemoveArea
             !listBounds.contains(position) -> null
             else -> {
                 val y = position.y - listBounds.top

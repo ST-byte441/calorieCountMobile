@@ -197,4 +197,27 @@ class FolderDragTest {
         await("Folder created")
         assertEquals(listOf("Food 1", "Food 20"), stored().filter { it.folderId != null }.map { it.name })
     }
+
+    /** It would cover the remove area. */
+    @Test fun undoMessageHidesWhenADragStarts() {
+        seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye"))
+        drag("Salad", "Dinner")
+        await("Moved to Dinner")
+        tap("Dinner")
+        await("Salad")
+        pickUp(spot("Salad"))
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("Moved to Dinner").assertDoesNotExist()
+        touch { up() }
+    }
+
+    @Test fun droppingBelowTheRemoveAreaCounts() {
+        seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye", "Salad"))
+        tap("Dinner")
+        await("Salad")
+        pickUp(spot("Salad"))
+        dragTo(bounds(rule.onRoot()).bottomCenter - Offset(0f, 20f))
+        touch { up() }
+        await("Removed from Dinner")
+    }
 }

@@ -62,6 +62,8 @@ fun DayScreen(
     val drag = remember { FoodDragState(LazyListState()) }
     drag.targets = remember(s.items) { dropTargets(s.items) }
     DragAutoScroll(drag)
+    // The message would cover the remove area.
+    LaunchedEffect(drag.dragged != null) { if (drag.dragged != null) snackbar.currentSnackbarData?.dismiss() }
     val onDrop by rememberUpdatedState { action: DropAction ->
         when (action) {
             DropAction.None -> Unit
