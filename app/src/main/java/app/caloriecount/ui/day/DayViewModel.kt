@@ -9,8 +9,8 @@ import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
 import app.caloriecount.domain.DayState
-import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
+import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.format.remainingText
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -156,11 +156,11 @@ class DayViewModel(
 
     fun dismissFastDayConfirm() { confirmFlag.value = false }
 
-    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String): Boolean {
+    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String): Boolean {
         val trimmed = name.trim()
-        val cal = caloriesText.trim().toIntOrNull()
-        if (trimmed.isEmpty() || cal == null || cal !in 0..20000) return false
-        viewModelScope.launch { days.updateEntry(entry.copy(name = trimmed).withServing(Serving(cal))) }
+        val serving = parseServing(caloriesText, perText, amountText)
+        if (trimmed.isEmpty() || serving == null) return false
+        viewModelScope.launch { days.updateEntry(entry.copy(name = trimmed).withServing(serving)) }
         return true
     }
 

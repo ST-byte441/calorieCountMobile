@@ -7,10 +7,13 @@ import app.caloriecount.data.NewEntry
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
+import app.caloriecount.domain.parseServing
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.llm.EstimateError
 import app.caloriecount.llm.EstimateResult
+import app.caloriecount.ui.common.servingTexts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,9 +23,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-data class ReviewItem(val name: String, val caloriesText: String) {
-    val isValid: Boolean
-        get() = name.isNotBlank() && caloriesText.trim().toIntOrNull()?.let { it in 0..20000 } == true
+data class ReviewItem(val name: String, val caloriesText: String, val perText: String = "", val amountText: String = "") {
+    val serving: Serving? get() = parseServing(caloriesText, perText, amountText)
+    val isValid: Boolean get() = name.isNotBlank() && serving != null
 }
 
 sealed interface AddFoodMode {
@@ -41,7 +44,12 @@ data class AddFoodUiState(
     val error: String?,
     val canSave: Boolean,
     val showManual: Boolean = false,
-)
+    val manualPer: String = "",
+    val manualAmount: String = "",
+) {
+    /** What the manual fields describe. */
+    val manualItem: ReviewItem get() = ReviewItem(text, manualCalories, manualPer, manualAmount)
+}
 
 private const val SUGGEST_DEBOUNCE_MS = 150L
 
@@ -89,7 +97,7 @@ class AddFoodViewModel(
     private fun compute(s: AddFoodUiState): AddFoodUiState {
         val ok = when (val m = s.mode) {
             is AddFoodMode.Review -> m.items.isNotEmpty() && m.items.all { it.isValid }
-            AddFoodMode.Input -> s.text.isNotBlank() && ReviewItem(s.text, s.manualCalories).isValid
+            AddFoodMode.Input -> s.manualItem.isValid
             else -> false
         }
         return s.copy(canSave = ok)
@@ -110,6 +118,17 @@ class AddFoodViewModel(
     fun showManualField() = update { it.copy(showManual = true) }
 
     fun onManualCaloriesChange(s: String) = update { it.copy(manualCalories = s, error = null) }
+
+    fun onManualPerChange(s: String) = update { it.copy(manualPer = s, error = null) }
+
+    fun onManualAmountChange(s: String) = update { it.copy(manualAmount = s, error = null) }
+
+    /** Opens [s] in the manual fields instead of adding it. */
+    fun editSuggestion(s: Suggestion) {
+        onTextChange(s.name)
+        val (calories, per, amount) = servingTexts(s.serving)
+        update { it.copy(manualCalories = calories, manualPer = per, manualAmount = amount, showManual = true) }
+    }
 
     fun estimate() {
         val st = _state.value
@@ -141,11 +160,12 @@ class AddFoodViewModel(
     fun save() {
         val st = _state.value
         if (!st.canSave) return
-        val (items, source) = when (val m = st.mode) {
-            is AddFoodMode.Review -> m.items.map { NewEntry(it.name.trim(), it.caloriesText.trim().toInt()) } to EntrySource.LLM
-            AddFoodMode.Input -> listOf(NewEntry(st.text.trim(), st.manualCalories.trim().toInt())) to EntrySource.MANUAL
+        val (reviewed, source) = when (val m = st.mode) {
+            is AddFoodMode.Review -> m.items to EntrySource.LLM
+            AddFoodMode.Input -> listOf(st.manualItem) to EntrySource.MANUAL
             else -> return
         }
+        val items = reviewed.map { NewEntry(it.name.trim(), it.serving ?: return) }
         if (saving) return
         saving = true
         val gen = generation

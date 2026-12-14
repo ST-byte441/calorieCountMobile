@@ -9,6 +9,7 @@ import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.serving
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.Today
@@ -265,5 +266,53 @@ class AddFoodViewModelTest {
         assertEquals(1, entries().size)
         assertEquals(AddFoodMode.Input, v.state.value.mode)
         assertNull(v.lastAdded.value)
+    }
+
+    @Test fun manualServingSavesTotal() = runTest {
+        val v = vm()
+        v.onTextChange("Dumplings")
+        v.onManualCaloriesChange("500")
+        v.onManualPerChange("4")
+        v.onManualAmountChange("5")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        val e = entries().single()
+        assertEquals(625, e.calories)
+        assertEquals(Serving(500, 4.0, 5.0), e.serving)
+    }
+
+    @Test fun blankPerAndAmountMeanOne() = runTest {
+        val v = vm()
+        v.onTextChange("Sandwich")
+        v.onManualCaloriesChange("300")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(Serving(300), entries().single().serving)
+    }
+
+    @Test fun badAmountBlocksSave() = runTest {
+        val v = vm()
+        v.onTextChange("Sandwich")
+        v.onManualCaloriesChange("300")
+        assertTrue(v.state.value.canSave)
+        v.onManualAmountChange("0")
+        assertFalse(v.state.value.canSave)
+        v.onManualAmountChange("2")
+        assertTrue(v.state.value.canSave)
+        v.onManualPerChange("1,5")
+        assertFalse(v.state.value.canSave)
+    }
+
+    @Test fun editSuggestionFillsAllFieldsAndResetClearsThem() = runTest {
+        val v = vm()
+        v.editSuggestion(Suggestion("Dumplings", Serving(500, 4.0, 5.0), 1, date))
+        val s = v.state.value
+        assertEquals(listOf("Dumplings", "500", "4", "5"), listOf(s.text, s.manualCalories, s.manualPer, s.manualAmount))
+        assertTrue(s.showManual)
+        v.editSuggestion(Suggestion("Coffee", Serving(5), 1, date))
+        assertEquals(listOf("5", "", ""), v.state.value.run { listOf(manualCalories, manualPer, manualAmount) })
+        v.editSuggestion(Suggestion("Dumplings", Serving(500, 4.0, 5.0), 1, date))
+        v.reset()
+        assertEquals(listOf("", "", "", ""), v.state.value.run { listOf(text, manualCalories, manualPer, manualAmount) })
     }
 }

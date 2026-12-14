@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,14 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.serving
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
+import app.caloriecount.ui.common.ServingFields
+import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.format.formatDayHeader
 import kotlinx.coroutines.launch
@@ -153,21 +157,24 @@ fun DayScreen(
 
     editing?.let { e ->
         var name by remember(e.id) { mutableStateOf(e.name) }
-        var cal by remember(e.id) { mutableStateOf(e.calories.toString()) }
+        val texts = remember(e.id) { servingTexts(e.serving) }
+        var cal by remember(e.id) { mutableStateOf(texts.first) }
+        var per by remember(e.id) { mutableStateOf(texts.second) }
+        var amount by remember(e.id) { mutableStateOf(texts.third) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("Edit entry") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(
-                        cal, { cal = it }, label = { Text("Calories") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
+                    ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
                 }
             },
             confirmButton = {
-                TextButton(onClick = { if (viewModel.updateEntry(e, name, cal)) editing = null }) { Text("Save") }
+                TextButton(
+                    onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) editing = null },
+                    enabled = name.isNotBlank() && parseServing(cal, per, amount) != null,
+                ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )

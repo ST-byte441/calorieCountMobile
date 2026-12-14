@@ -128,14 +128,25 @@ class DayViewModelTest {
         val e = repo.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.LLM)[0]
         val v = vm()
         v.await { it.entries.size == 1 }
-        assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150"))
+        assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150", "", ""))
         val changed = v.await { it.entries.firstOrNull()?.calories == 150 }.entries[0]
         assertEquals(e.copy(name = "Latte, 12 fl oz").withServing(Serving(150)), changed)
-        assertFalse(v.updateEntry(changed, "Latte", "abc"))
-        assertFalse(v.updateEntry(changed, "  ", "100"))
-        assertFalse(v.updateEntry(changed, "Latte", "20001"))
-        assertFalse(v.updateEntry(changed, "Latte", "-1"))
+        assertFalse(v.updateEntry(changed, "Latte", "abc", "", ""))
+        assertFalse(v.updateEntry(changed, "  ", "100", "", ""))
+        assertFalse(v.updateEntry(changed, "Latte", "20001", "", ""))
+        assertFalse(v.updateEntry(changed, "Latte", "-1", "", ""))
         assertEquals(changed, v.await { true }.entries[0])
+    }
+
+    @Test fun editServing() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Dumplings", Serving(500, 4.0, 5.0))), EntrySource.MANUAL)[0]
+        val v = vm()
+        v.await { it.total == 625 }
+        assertTrue(v.updateEntry(e, "Dumplings", "500", "4", "6"))
+        val changed = v.await { it.total == 750 }.entries.single()
+        assertEquals(e.withServing(Serving(500, 4.0, 6.0)), changed)
+        assertFalse(v.updateEntry(changed, "Dumplings", "500", "0", "6"))
+        assertEquals(changed, v.await { true }.entries.single())
     }
 
     @Test fun cannotGoPastToday() = runTest {
