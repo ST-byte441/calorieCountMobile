@@ -43,21 +43,21 @@ fun DayScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    TextButton(onClick = viewModel::openCalendar) {
-                        Text(
-                            formatDayHeader(s.date, s.today),
-                            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = "Open calendar")
+                    // A fixed width keeps the arrows near the date without moving as its length changes.
+                    Row(Modifier.widthIn(max = 300.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        ArrowButton(R.drawable.ic_chevron_left, "Previous day", viewModel::previousDay)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = viewModel::openCalendar, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(
+                                    formatDayHeader(s.date, s.today),
+                                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = "Open calendar")
+                            }
+                        }
+                        ArrowButton(R.drawable.ic_chevron_right, "Next day", viewModel::nextDay, enabled = s.canGoNext)
                     }
-                },
-                navigationIcon = { ArrowButton(R.drawable.ic_chevron_left, "Previous day", viewModel::previousDay, Modifier.padding(start = 8.dp)) },
-                actions = {
-                    ArrowButton(
-                        R.drawable.ic_chevron_right, "Next day", viewModel::nextDay,
-                        Modifier.padding(end = 8.dp), enabled = s.canGoNext,
-                    )
                 },
             )
         },
