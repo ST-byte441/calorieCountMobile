@@ -8,12 +8,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.DayState
+import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.format.formatDayHeader
 import kotlinx.coroutines.launch
@@ -27,6 +31,7 @@ fun DayScreen(
     backupBanner: @Composable () -> Unit = {},
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    val calendar by viewModel.calendar.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
@@ -37,9 +42,23 @@ fun DayScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(formatDayHeader(s.date)) },
-                navigationIcon = { TextButton(onClick = viewModel::previousDay) { Text("<") } },
-                actions = { TextButton(onClick = viewModel::nextDay, enabled = s.canGoNext) { Text(">") } },
+                title = {
+                    TextButton(onClick = viewModel::openCalendar) {
+                        Text(
+                            formatDayHeader(s.date, s.today),
+                            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = "Open calendar")
+                    }
+                },
+                navigationIcon = { ArrowButton(R.drawable.ic_chevron_left, "Previous day", viewModel::previousDay, Modifier.padding(start = 8.dp)) },
+                actions = {
+                    ArrowButton(
+                        R.drawable.ic_chevron_right, "Next day", viewModel::nextDay,
+                        Modifier.padding(end = 8.dp), enabled = s.canGoNext,
+                    )
+                },
             )
         },
     ) { padding ->
@@ -111,6 +130,13 @@ fun DayScreen(
                 TextButton(onClick = { viewModel.confirmAddOnFastDay(); showAdd = true }) { Text("Continue") }
             },
             dismissButton = { TextButton(onClick = viewModel::dismissFastDayConfirm) { Text("Cancel") } },
+        )
+    }
+
+    calendar?.let { c ->
+        CalendarDialog(
+            c, onPick = viewModel::pickDate, onPreviousMonth = viewModel::previousMonth,
+            onNextMonth = viewModel::nextMonth, onClose = viewModel::closeCalendar,
         )
     }
 

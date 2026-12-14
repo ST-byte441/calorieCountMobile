@@ -8,6 +8,7 @@ import app.caloriecount.data.DayRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.CalendarMark
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Today
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.time.YearMonth
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -139,5 +141,60 @@ class DayViewModelTest {
         assertTrue(s.isToday)
         assertEquals(dec10, onOld.await { true }.date)
         assertEquals(DayState.MISSING, onOld.await { it.state == DayState.MISSING }.state)
+    }
+
+    private suspend fun DayViewModel.awaitCalendar(p: (CalendarUiState) -> Boolean): CalendarUiState =
+        withContext(Dispatchers.Default) { withTimeout(10_000) { calendar.first { it != null && p(it) }!! } }
+
+    @Test fun calendarShowsMonthOfCurrentDay() = runTest {
+        repo.addEntries(dec10, listOf(NewEntry("Toast", 100)), EntrySource.MANUAL)
+        val v = vm()
+        assertNull(v.calendar.value)
+        v.openCalendar()
+        val c = v.awaitCalendar { true }
+        assertEquals(YearMonth.of(2026, 12), c.month)
+        assertEquals(31, c.days.size)
+        val marks = c.days.associate { it.date to it.mark }
+        assertEquals(CalendarMark.NONE, marks[dec10.minusDays(1)])
+        assertEquals(CalendarMark.LOGGED, marks[dec10])
+        assertEquals(CalendarMark.NOT_LOGGED, marks[dec11])
+        assertEquals(CalendarMark.NONE, marks[dec12])
+        assertEquals(dec12, c.selected)
+        assertEquals(dec12, c.today)
+        assertFalse(c.canGoNext)
+        v.closeCalendar()
+        withContext(Dispatchers.Default) { withTimeout(10_000) { v.calendar.first { it == null } } }
+    }
+
+    @Test fun fastDayCountsAsFirstUse() = runTest {
+        repo.markFast(dec10)
+        val v = vm()
+        v.openCalendar()
+        val marks = v.awaitCalendar { true }.days.associate { it.date to it.mark }
+        assertEquals(CalendarMark.FAST, marks[dec10])
+        assertEquals(CalendarMark.NOT_LOGGED, marks[dec11])
+    }
+
+    @Test fun calendarMovesByMonthButNotPastToday() = runTest {
+        val v = vm()
+        v.openCalendar()
+        v.nextMonth()
+        assertEquals(YearMonth.of(2026, 12), v.awaitCalendar { true }.month)
+        v.previousMonth()
+        assertTrue(v.awaitCalendar { it.month == YearMonth.of(2026, 11) }.canGoNext)
+        v.nextMonth()
+        v.awaitCalendar { it.month == YearMonth.of(2026, 12) }
+    }
+
+    @Test fun pickingADateOpensItAndClosesCalendar() = runTest {
+        val v = vm()
+        v.openCalendar()
+        v.awaitCalendar { true }
+        v.pickDate(dec13) // tomorrow
+        assertEquals(dec12, v.await { true }.date)
+        assertNotNull(v.calendar.value)
+        v.pickDate(dec10)
+        assertEquals(dec10, v.await { it.date == dec10 }.date)
+        withContext(Dispatchers.Default) { withTimeout(10_000) { v.calendar.first { it == null } } }
     }
 }

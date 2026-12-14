@@ -14,4 +14,10 @@ class FormattersTest {
     @Test fun left() = assertEquals("640 left", remainingText(1360, 2000))
     @Test fun over() = assertEquals("+250 over", remainingText(2250, 2000))
     @Test fun exactlyGoal() = assertEquals("0 left", remainingText(2000, 2000))
+
+    @Test fun dayHeaderShowsYearOnlyWhenItDiffers() {
+        val today = java.time.LocalDate.of(2027, 1, 3)
+        org.junit.Assert.assertEquals("Sat, Jan 2", formatDayHeader(java.time.LocalDate.of(2027, 1, 2), today))
+        org.junit.Assert.assertEquals("Thu, Dec 31, 2026", formatDayHeader(java.time.LocalDate.of(2026, 12, 31), today))
+    }
 }

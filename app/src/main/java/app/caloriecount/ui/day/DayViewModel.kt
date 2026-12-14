@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Today
@@ -14,9 +15,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class DayUiState(
     val date: LocalDate,
@@ -29,7 +34,17 @@ data class DayUiState(
     val remaining: String,
     val confirmAddOnFastDay: Boolean,
     val canGoNext: Boolean,
+    val today: LocalDate,
 )
+
+data class CalendarUiState(
+    val month: YearMonth,
+    val days: List<CalendarDay>,
+    val selected: LocalDate,
+    val today: LocalDate,
+) {
+    val canGoNext: Boolean get() = month < YearMonth.from(today)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayViewModel(
@@ -40,6 +55,8 @@ class DayViewModel(
     private val currentDate = MutableStateFlow(initialDate)
     private val currentToday = MutableStateFlow(today.date())
     private val confirmFlag = MutableStateFlow(false)
+    /** The month the open calendar shows; null while it is closed. */
+    private val calendarMonth = MutableStateFlow<YearMonth?>(null)
     private var lastDeleted: FoodEntry? = null
 
     val state: StateFlow<DayUiState> =
@@ -57,21 +74,46 @@ class DayViewModel(
                         remaining = remainingText(view.total, view.goal),
                         confirmAddOnFastDay = confirm,
                         canGoNext = d.isBefore(t),
+                        today = t,
                     )
                 }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, placeholder(initialDate, currentToday.value))
 
+    val calendar: StateFlow<CalendarUiState?> =
+        combine(calendarMonth, currentDate, currentToday, ::Triple)
+            .flatMapLatest { (month, selected, t) ->
+                if (month == null) flowOf(null)
+                else days.observeCalendar(month).map { CalendarUiState(month, it, selected, t) }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private fun placeholder(d: LocalDate, t: LocalDate) = DayUiState(
         date = d, isToday = d == t, state = DayState.EMPTY_TODAY, entries = emptyList(), total = 0,
         goal = DEFAULT_GOAL_CALORIES, isOver = false, remaining = remainingText(0, DEFAULT_GOAL_CALORIES),
-        confirmAddOnFastDay = false, canGoNext = d.isBefore(t),
+        confirmAddOnFastDay = false, canGoNext = d.isBefore(t), today = t,
     )
 
     fun previousDay() = moveTo(currentDate.value.minusDays(1))
 
     fun nextDay() {
         if (currentDate.value.isBefore(currentToday.value)) moveTo(currentDate.value.plusDays(1))
+    }
+
+    fun openCalendar() { calendarMonth.value = YearMonth.from(currentDate.value) }
+
+    fun closeCalendar() { calendarMonth.value = null }
+
+    fun previousMonth() { calendarMonth.update { it?.minusMonths(1) } }
+
+    fun nextMonth() {
+        calendarMonth.update { if (it != null && it < YearMonth.from(currentToday.value)) it.plusMonths(1) else it }
+    }
+
+    fun pickDate(d: LocalDate) {
+        if (d.isAfter(currentToday.value)) return
+        closeCalendar()
+        moveTo(d)
     }
 
     private fun moveTo(d: LocalDate) {

@@ -51,6 +51,7 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 - **Suggestions:** quickly add foods you've logged before, and hide ones you don't want to see.
 - **Daily goal:** see each day's food against your goal. Earlier days keep the goal they had.
 - **Fast days:** mark a day as a fast so it isn't counted as a day you forgot to log.
+- **Calendar:** tap the date to jump to any day, and see which days you logged, fasted or forgot.
 - **Weight log:** record your weight in pounds, with an optional goal weight.
 - **Trends:** weekly, monthly and 3-month charts of calories and weight, with totals, averages and days over goal.
 - **Backups:** export or import your data as a JSON file, or back up weekly to a folder you choose. The five newest
@@ -84,6 +85,7 @@ app/
     │   │   ├── update/      In-app updates from GitHub Releases
     │   │   └── ui/          Compose screens and view models
     │   │       ├── addfood/
+    │   │       ├── common/
     │   │       ├── day/
     │   │       ├── format/
     │   │       ├── nav/
