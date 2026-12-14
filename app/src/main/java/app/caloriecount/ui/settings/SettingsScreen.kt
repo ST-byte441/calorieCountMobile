@@ -46,7 +46,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    vm: SettingsViewModel,
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+    updateSection: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -155,6 +160,9 @@ fun SettingsScreen(vm: SettingsViewModel, today: LocalDate, modifier: Modifier =
         )
         settings.lastBackupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         exportMessage?.let { Text(it) }
+
+        HorizontalDivider()
+        updateSection()
     }
 
     if (editingKey) {
