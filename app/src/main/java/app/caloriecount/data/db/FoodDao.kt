@@ -25,6 +25,9 @@ interface FoodDao {
     @Query("SELECT COUNT(*) FROM food_entry WHERE date = :date")
     suspend fun countForDate(date: LocalDate): Int
 
+    @Query("SELECT * FROM food_entry WHERE id = :id")
+    suspend fun byId(id: Long): FoodEntry?
+
     @Insert suspend fun insertAll(entries: List<FoodEntry>): List<Long>
     @Update suspend fun update(entry: FoodEntry)
     @Delete suspend fun delete(entry: FoodEntry)

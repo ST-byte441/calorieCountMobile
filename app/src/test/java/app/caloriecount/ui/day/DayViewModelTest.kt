@@ -8,8 +8,10 @@ import app.caloriecount.data.DayRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarMark
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -101,13 +103,25 @@ class DayViewModelTest {
         assertEquals(listOf(e), v.await { it.entries.size == 1 }.entries)
     }
 
+    @Test fun deleteUndoKeepsLatestAmount() = runTest {
+        val e = repo.addEntries(dec12, listOf(NewEntry("Coffee", 5)), EntrySource.MANUAL)[0]
+        val v = vm()
+        v.await { it.entries.size == 1 }
+        v.changeAmount(e, 1)
+        v.delete(e) // still the row from before the tap
+        v.await { it.entries.isEmpty() }
+        v.undoDelete()
+        val back = v.await { it.entries.size == 1 }.entries.single()
+        assertEquals(e.withServing(Serving(5, 1.0, 2.0)), back)
+    }
+
     @Test fun editEntry() = runTest {
         val e = repo.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.LLM)[0]
         val v = vm()
         v.await { it.entries.size == 1 }
         assertTrue(v.updateEntry(e, "Latte, 12 fl oz", "150"))
         val changed = v.await { it.entries.firstOrNull()?.calories == 150 }.entries[0]
-        assertEquals(e.copy(name = "Latte, 12 fl oz", calories = 150), changed)
+        assertEquals(e.copy(name = "Latte, 12 fl oz").withServing(Serving(150)), changed)
         assertFalse(v.updateEntry(changed, "Latte", "abc"))
         assertFalse(v.updateEntry(changed, "  ", "100"))
         assertFalse(v.updateEntry(changed, "Latte", "20001"))

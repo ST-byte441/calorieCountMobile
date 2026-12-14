@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.db.*
 import app.caloriecount.domain.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -108,5 +110,45 @@ class DayRepositoryTest {
         r.restoreEntry(e)
         assertEquals(DayState.LOGGED, r.observeDay(dec11).first().state)
         assertFalse(r.isFast(dec11))
+    }
+
+    private suspend fun DayRepository.add(name: String, serving: Serving, date: LocalDate = dec12) =
+        addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL).single()
+
+    private suspend fun DayRepository.entries(date: LocalDate = dec12) = observeDay(date).first().entries
+
+    @Test fun storesServingAndTotal() = runTest {
+        val r = repo()
+        r.add("Dumplings", Serving(500, 4.0, 5.0))
+        val e = r.entries().single()
+        assertEquals(625, e.calories)
+        assertEquals(Serving(500, 4.0, 5.0), e.serving)
+        assertEquals(625, r.observeDay(dec12).first().total)
+    }
+
+    @Test fun changeAmountUpdatesTotal() = runTest {
+        val r = repo()
+        val id = r.add("Dumplings", Serving(500, 4.0, 5.0)).id
+        r.changeAmount(id, 1)
+        assertEquals(750 to 6.0, r.entries().single().let { it.calories to it.amount })
+        r.changeAmount(id, -1)
+        assertEquals(625 to 5.0, r.entries().single().let { it.calories to it.amount })
+    }
+
+    @Test fun fastTapsAllCount() = runTest {
+        val r = repo()
+        val id = r.add("Coffee", Serving(5)).id
+        List(10) { async(kotlinx.coroutines.Dispatchers.Default) { r.changeAmount(id, 1) } }.awaitAll()
+        assertEquals(55 to 11.0, r.entries().single().let { it.calories to it.amount })
+    }
+
+    @Test fun changeAmountStopsAtLimits() = runTest {
+        val r = repo()
+        val coffee = r.add("Coffee", Serving(5))
+        val feast = r.add("Feast", Serving(20000))
+        r.changeAmount(coffee.id, -1)
+        r.changeAmount(feast.id, 1)
+        r.changeAmount(999, 1)
+        assertEquals(listOf(coffee, feast), r.entries())
     }
 }
