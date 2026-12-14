@@ -1,6 +1,10 @@
 package app.caloriecount.llm
 
-data class EstimatedItem(val name: String, val calories: Int)
+import app.caloriecount.domain.Serving
+
+data class EstimatedItem(val name: String, val serving: Serving) {
+    constructor(name: String, calories: Int) : this(name, Serving(calories))
+}
 
 enum class EstimateError { NO_KEY, AUTH, RATE_LIMITED, NETWORK, SERVER, BAD_RESPONSE }
 

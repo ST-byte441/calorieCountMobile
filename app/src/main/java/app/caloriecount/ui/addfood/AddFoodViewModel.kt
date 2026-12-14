@@ -13,6 +13,7 @@ import app.caloriecount.domain.parseServing
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.llm.EstimateError
 import app.caloriecount.llm.EstimateResult
+import app.caloriecount.llm.EstimatedItem
 import app.caloriecount.ui.common.servingTexts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -137,11 +138,16 @@ class AddFoodViewModel(
         estimateJob = viewModelScope.launch {
             when (val r = estimator.estimate(st.text.trim())) {
                 is EstimateResult.Success -> update {
-                    it.copy(mode = AddFoodMode.Review(r.items.map { i -> ReviewItem(i.name, i.calories.toString()) }))
+                    it.copy(mode = AddFoodMode.Review(r.items.map { i -> reviewItem(i) }))
                 }
                 is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error), showManual = true) }
             }
         }
+    }
+
+    private fun reviewItem(i: EstimatedItem): ReviewItem {
+        val (calories, per, amount) = servingTexts(i.serving)
+        return ReviewItem(i.name, calories, per, amount)
     }
 
     fun editItem(index: Int, item: ReviewItem) = updateReview { list ->

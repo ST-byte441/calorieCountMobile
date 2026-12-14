@@ -315,4 +315,20 @@ class AddFoodViewModelTest {
         v.reset()
         assertEquals(listOf("", "", "", ""), v.state.value.run { listOf(text, manualCalories, manualPer, manualAmount) })
     }
+
+    @Test fun reviewShowsAmounts() = runTest {
+        val reply = listOf(EstimatedItem("Pepperoni pizza, slice", Serving(570, 2.0, 2.0)), EstimatedItem("Latte, 16 fl oz", 190))
+        val v = vm(FakeEstimator(EstimateResult.Success(reply)))
+        v.onTextChange("2 slices of pepperoni pizza and a latte")
+        v.estimate()
+        val s = settle(v) { it.mode is AddFoodMode.Review }
+        assertEquals(
+            listOf(ReviewItem("Pepperoni pizza, slice", "570", "2", "2"), ReviewItem("Latte, 16 fl oz", "190")),
+            (s.mode as AddFoodMode.Review).items,
+        )
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(listOf(570, 190), entries().map { it.calories })
+        assertEquals(Serving(570, 2.0, 2.0), entries()[0].serving)
+    }
 }

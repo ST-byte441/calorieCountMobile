@@ -1,5 +1,8 @@
 package app.caloriecount.llm
 
+import app.caloriecount.domain.MAX_CALORIES
+import app.caloriecount.domain.Serving
+import app.caloriecount.domain.roundAmount
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
@@ -32,7 +35,7 @@ class AnthropicCalorieEstimator(
     private data class Reply(val items: List<Item>)
 
     @Serializable
-    private data class Item(val name: String, val calories: Int)
+    private data class Item(val name: String, val calories: Int, val per: Double, val amount: Double)
 
     private val json = Json { ignoreUnknownKeys = true }
     private var cached: Pair<String, AnthropicClient>? = null
@@ -99,9 +102,18 @@ class AnthropicCalorieEstimator(
             return bad()
         }
         val items = reply.items
-            .map { EstimatedItem(it.name.trim(), it.calories.coerceIn(0, 20000)) }
+            .map { EstimatedItem(it.name.trim(), serving(it)) }
             .filter { it.name.isNotBlank() }
         return if (items.isEmpty()) bad() else EstimateResult.Success(items)
+    }
+
+    /** A per or amount that can't be used makes the item one unit; the user still reviews it before saving. */
+    private fun serving(item: Item): Serving {
+        val calories = item.calories.coerceIn(0, MAX_CALORIES)
+        val per = roundAmount(item.per)
+        val amount = roundAmount(item.amount)
+        val usable = listOf(per, amount).all { it > 0 && it <= 99999.99 }
+        return if (usable) Serving(calories, per, amount) else Serving(calories)
     }
 
     private fun schema(): JsonOutputFormat.Schema {
@@ -110,8 +122,10 @@ class AnthropicCalorieEstimator(
             "properties" to mapOf(
                 "name" to mapOf("type" to "string"),
                 "calories" to mapOf("type" to "integer"),
+                "per" to mapOf("type" to "number"),
+                "amount" to mapOf("type" to "number"),
             ),
-            "required" to listOf("name", "calories"),
+            "required" to listOf("name", "calories", "per", "amount"),
             "additionalProperties" to false,
         )
         val root = mapOf(
