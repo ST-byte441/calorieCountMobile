@@ -27,6 +27,9 @@ import java.time.Instant
 const val INVALID_BACKUP_MESSAGE = "This file isn't a valid backup. Nothing was changed."
 const val NEWER_BACKUP_MESSAGE = "This backup is from a newer version of the app. Nothing was changed."
 
+/** Parses a user-typed calorie goal (trims, ignores thousands commas); null unless within 500..10000. */
+fun parseGoalInput(s: String): Int? = s.trim().replace(",", "").toIntOrNull()?.takeIf { it in 500..10000 }
+
 class SettingsViewModel(
     private val goals: GoalRepository,
     private val settingsStore: SettingsStore,
@@ -59,8 +62,8 @@ class SettingsViewModel(
     val exportMessage: StateFlow<String?> = _exportMessage
 
     fun setGoal(input: String): Boolean {
-        val v = input.trim().replace(",", "").toIntOrNull()
-        if (v == null || v !in 500..10000) {
+        val v = parseGoalInput(input)
+        if (v == null) {
             _goalError.value = "Enter a goal between 500 and 10,000 Calories."
             return false
         }
@@ -83,6 +86,10 @@ class SettingsViewModel(
         _goalWeightError.value = null
         viewModelScope.launch { settingsStore.setGoalWeight(w) }
     }
+
+    fun clearGoalError() { _goalError.value = null }
+
+    fun clearGoalWeightError() { _goalWeightError.value = null }
 
     fun saveApiKey(key: String) {
         val k = key.trim()
