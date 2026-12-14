@@ -1,6 +1,7 @@
 package app.caloriecount.backup
 
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.Serving
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,6 +48,12 @@ object BackupCodec {
     private fun isValid(f: BackupFile): Boolean {
         val entryDates = f.foodEntries.map { LocalDate.parse(it.date) }.toSet()
         if (f.foodEntries.any { it.calories < 0 }) return false
+        // Amount changes recalculate the total from the label, so a mismatch would change history later.
+        if (f.foodEntries.any {
+                val total = Serving(it.labelCalories ?: it.calories, it.labelPer, it.amount).rawTotal()
+                total == null || total.compareTo(it.calories.toBigDecimal()) != 0
+            }
+        ) return false
         f.foodEntries.forEach {
             Instant.parse(it.createdAt)
             EntrySource.valueOf(it.source)

@@ -33,7 +33,10 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 formatVersion = BACKUP_FORMAT_VERSION,
                 exportedAt = now.toString(),
                 foodEntries = db.foodDao().all().map {
-                    FoodEntryDto(it.id, it.date.toString(), it.name, it.calories, it.source.name, it.createdAt.toString())
+                    FoodEntryDto(
+                        it.id, it.date.toString(), it.name, it.calories, it.source.name, it.createdAt.toString(),
+                        it.labelCalories, it.labelPer, it.amount,
+                    )
                 },
                 fastDays = db.fastDayDao().all().map { it.date.toString() },
                 weights = db.weightDao().all().map { WeightDto(it.date.toString(), it.weightLb) },
@@ -67,7 +70,10 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.suggestionDao().deleteAllHidden()
 
             db.foodDao().insertAll(file.foodEntries.map {
-                FoodEntry(it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt))
+                FoodEntry(
+                    it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt),
+                    it.labelCalories ?: it.calories, it.labelPer, it.amount,
+                )
             })
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })
             db.weightDao().insertAll(file.weights.map { WeightEntry(LocalDate.parse(it.date), it.weightLb) })
