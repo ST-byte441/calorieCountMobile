@@ -30,6 +30,7 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
+import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -38,6 +39,14 @@ import kotlin.math.floor
 private val weekdayFmt = DateTimeFormatter.ofPattern("EEE", Locale.US)
 private val dayFmt = DateTimeFormatter.ofPattern("d", Locale.US)
 private val monthDayFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
+
+/**
+ * What the chart is currently drawing. A new period reaches the chart a moment after it reaches this screen, so labels
+ * must come from here: reading the new, shorter list for the old data gave blank labels, which makes Vico throw.
+ */
+private class DrawnBars(val bars: List<CalorieBar>, val fastMark: Double)
+
+private val drawnBarsKey = ExtraStore.Key<DrawnBars>()
 
 /**
  * Calorie bars (one stacked series per [BarKind] so each kind gets its own color) plus a dashed
@@ -62,6 +71,7 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
                 series(bars.map { if (it.kind == BarKind.MISSING) missingMark else 0.0 })
             }
             lineSeries { series(bars.map { it.goal }) }
+            extras { it[drawnBarsKey] = DrawnBars(bars, fastMark) }
         }
     }
 
@@ -75,7 +85,9 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         ),
         mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
         dataLabel = rememberTextComponent(style = TextStyle(color = colors.tertiary)),
-        dataLabelValueFormatter = CartesianValueFormatter { _, value, _ -> if (value == fastMark) "F" else "" },
+        dataLabelValueFormatter = CartesianValueFormatter { context, value, _ ->
+            if (value == context.model.extraStore.getOrNull(drawnBarsKey)?.fastMark) "F" else ""
+        },
     )
     val goalLayer = rememberLineCartesianLayer(
         lineProvider = LineCartesianLayer.LineProvider.series(
@@ -86,17 +98,13 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         ),
     )
 
-    val spacing = when {
-        bars.size <= 7 -> 1
-        bars.size <= 31 -> 5
-        else -> 14
-    }
-    val labelFormatter = CartesianValueFormatter { _, x, _ ->
-        val d = bars.getOrNull(x.toInt())?.date
+    val labelFormatter = CartesianValueFormatter { context, x, _ ->
+        val drawn = context.model.extraStore.getOrNull(drawnBarsKey)?.bars.orEmpty()
+        val d = drawn.getOrNull(x.toInt())?.date
         when {
-            d == null -> ""
-            bars.size <= 7 -> weekdayFmt.format(d)
-            bars.size <= 31 -> dayFmt.format(d)
+            d == null -> "–" // never blank, see DrawnBars
+            drawn.size <= 7 -> weekdayFmt.format(d)
+            drawn.size <= 31 -> dayFmt.format(d)
             else -> monthDayFmt.format(d)
         }
     }
@@ -119,7 +127,12 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
         bottomAxis = HorizontalAxis.rememberBottom(
             valueFormatter = labelFormatter,
-            itemPlacer = HorizontalAxis.ItemPlacer.aligned(spacing = { spacing }),
+            itemPlacer = HorizontalAxis.ItemPlacer.aligned(
+                spacing = { extras ->
+                    val count = extras.getOrNull(drawnBarsKey)?.bars?.size ?: 0
+                    if (count <= 7) 1 else if (count <= 31) 5 else 14
+                },
+            ),
         ),
         marker = marker,
         markerVisibilityListener = listener,
