@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Parses user-typed weight (trims, accepts ',' as decimal point); null unless within 50.0..1000.0 lb. */
 fun parseWeightInput(s: String): Double? {
@@ -62,6 +63,9 @@ class WeightViewModel(
 
     private val _saved = MutableSharedFlow<Saved>(extraBufferCapacity = 16)
     val saved: SharedFlow<Saved> = _saved
+
+    /** The clock's current date and time, for the sheet's live time and for knowing which day is today. */
+    fun now(): LocalDateTime = clock.now()
 
     fun previousDay() { selected.value = selected.value.minusDays(1) }
 

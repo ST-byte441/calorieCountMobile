@@ -128,7 +128,7 @@ fun AppNav() {
                 val vm: WeightViewModel = viewModel(
                     factory = viewModelFactory { initializer { WeightViewModel(container.weights, container.today, container.clock) } },
                 )
-                WeightScreen(vm, container.today.date())
+                WeightScreen(vm)
             }
             composable(SETTINGS) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
