@@ -18,7 +18,7 @@ interface WeightDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(log: WeightLog): Long
 
     @Query("UPDATE weight_log SET weightLb = :weightLb WHERE id = :id")
-    suspend fun updateWeight(id: Long, weightLb: Double)
+    suspend fun updateWeight(id: Long, weightLb: Double): Int
 
     @Query("DELETE FROM weight_log WHERE id = :id")
     suspend fun deleteById(id: Long)

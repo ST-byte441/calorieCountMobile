@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 
 /** Parses user-typed weight (trims, accepts ',' as decimal point); null unless within 50.0..1000.0 lb. */
@@ -85,10 +83,11 @@ class WeightViewModel(
         return true
     }
 
-    /** Saves a weigh-in with no time on [date] (never after today). False for invalid input. */
+    /** Saves a weigh-in with no time on [date]. False, writing nothing, for invalid input or a date after today. */
     fun addUntimed(input: String, date: LocalDate): Boolean {
         val w = parseWeightInput(input) ?: return false
-        val d = minOf(date, today.date())
+        if (date > today.date()) return false
+        val d = date
         viewModelScope.launch {
             val row = weights.add(d, null, w)
             _saved.emit(Saved(row.id, row.weightLb))
@@ -100,8 +99,7 @@ class WeightViewModel(
     fun editWeight(log: WeightLog, input: String): Boolean {
         val w = parseWeightInput(input) ?: return false
         viewModelScope.launch {
-            weights.updateWeight(log.id, w)
-            _saved.emit(Saved(log.id, BigDecimal(w.toString()).setScale(1, RoundingMode.HALF_UP).toDouble()))
+            weights.updateWeight(log.id, w)?.let { _saved.emit(Saved(log.id, it)) }
         }
         return true
     }

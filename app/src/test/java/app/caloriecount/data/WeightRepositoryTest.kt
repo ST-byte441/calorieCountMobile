@@ -43,7 +43,8 @@ class WeightRepositoryTest {
     @Test fun updateWeightKeepsDateAndTime() = runTest {
         val w = WeightRepository(db)
         val log = w.add(dec11, 418, 180.0)
-        w.updateWeight(log.id, 179.25)
+        assertEquals(179.3, w.updateWeight(log.id, 179.25)!!, 0.0)
+        assertNull(w.updateWeight(9999, 180.0))
         assertEquals(listOf(log.copy(weightLb = 179.3)), w.observeDay(dec11).first())
         assertTrue(w.observeDay(dec12).first().isEmpty())
     }

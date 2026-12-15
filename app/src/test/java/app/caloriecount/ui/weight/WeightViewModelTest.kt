@@ -25,7 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import app.caloriecount.domain.LocalClock
 import app.caloriecount.domain.Today
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -127,19 +127,22 @@ class WeightViewModelTest {
         vm.addNow("182")
         val log = vm.await { it.logs.size == 1 }.logs.single()
         assertFalse(vm.editWeight(log, "1001"))
-        Thread.sleep(100)
         assertEquals(listOf(log), db.weightDao().all())
     }
 
     @Test fun savedEmittedWithId() = runTest {
         val vm = vm()
-        val got = mutableListOf<Saved>()
-        val job = launch { vm.saved.collect { got += it } }
+        val got = async(UnconfinedTestDispatcher(testScheduler)) { vm.saved.first() }
         vm.addNow("182.44")
         val log = vm.await { it.logs.size == 1 }.logs.single()
-        withContext(Dispatchers.Default) { withTimeout(10_000) { while (got.isEmpty()) Thread.sleep(10) } }
-        assertEquals(Saved(log.id, 182.4), got.single())
-        job.cancel()
+        val saved = withContext(Dispatchers.Default) { withTimeout(10_000) { got.await() } }
+        assertEquals(Saved(log.id, 182.4), saved)
+    }
+
+    @Test fun addUntimedFutureDateSavesNothing() = runTest {
+        val vm = vm()
+        assertFalse(vm.addUntimed("180", dec16))
+        assertTrue(db.weightDao().all().isEmpty())
     }
 
     @Test fun saveAfterMidnightGoesOnNewDay() = runTest {

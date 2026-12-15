@@ -23,7 +23,11 @@ class WeightRepository(db: AppDatabase) {
         return log.copy(id = dao.insert(log))
     }
 
-    suspend fun updateWeight(id: Long, weightLb: Double) = dao.updateWeight(id, rounded(weightLb))
+    /** Changes only the weight. Returns the stored (rounded) weight, or null when no row has [id]. */
+    suspend fun updateWeight(id: Long, weightLb: Double): Double? {
+        val r = rounded(weightLb)
+        return if (dao.updateWeight(id, r) > 0) r else null
+    }
 
     suspend fun delete(id: Long) = dao.deleteById(id)
 
