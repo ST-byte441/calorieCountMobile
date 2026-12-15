@@ -1,6 +1,7 @@
 package app.caloriecount.domain
 
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.FoodTag
 
 sealed interface ItemRef {
@@ -90,4 +91,27 @@ fun movedOrder(items: List<DayItem>, ref: ItemRef, dest: InsertPoint): DayOrder?
         ref as ItemRef.Food
         DayOrder(top, inFolders + (dest.folderId to inFolders.getValue(dest.folderId).toMutableList().apply { add(dest.index.coerceIn(0, size), ref.id) }))
     }
+}
+
+/**
+ * Numbers each date's items by time added: a loose food by when it was added, a folder by its earliest food,
+ * and the foods inside a folder by when they were added. Ties go to the lower id.
+ */
+fun timeAddedPositions(entries: List<FoodEntry>, folders: List<FoodFolder>): Pair<List<FoodEntry>, List<FoodFolder>> {
+    class Unit(val date: java.time.LocalDate, val createdAt: java.time.Instant, val id: Long, val folderId: Long?)
+    val inside = entries.filter { it.folderId != null }.groupBy { it.folderId }
+    val units = entries.filter { it.folderId == null }.map { Unit(it.date, it.createdAt, it.id, null) } +
+        folders.map { f ->
+            val first = inside[f.id]?.earliest()
+            Unit(f.date, first?.createdAt ?: f.createdAt, first?.id ?: f.id, f.id)
+        }
+    val foodPos = mutableMapOf<Long, Int>()
+    val folderPos = mutableMapOf<Long, Int>()
+    inside.values.forEach { group -> group.sortedWith(addedOrder).forEachIndexed { i, e -> foodPos[e.id] = i } }
+    units.groupBy { it.date }.values.forEach { day ->
+        day.sortedWith(compareBy({ it.createdAt }, { it.id })).forEachIndexed { i, u ->
+            if (u.folderId == null) foodPos[u.id] = i else folderPos[u.folderId] = i
+        }
+    }
+    return entries.map { it.copy(position = foodPos.getValue(it.id)) } to folders.map { it.copy(position = folderPos.getValue(it.id)) }
 }

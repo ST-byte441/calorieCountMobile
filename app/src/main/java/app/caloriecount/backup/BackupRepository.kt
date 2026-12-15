@@ -7,8 +7,11 @@ import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodFolder
+import app.caloriecount.data.db.FoodTag
 import app.caloriecount.data.db.HiddenSuggestion
 import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.domain.STARTER_TAGS
+import app.caloriecount.domain.timeAddedPositions
 import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -36,7 +39,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 foodEntries = db.foodDao().all().map {
                     FoodEntryDto(
                         it.id, it.date.toString(), it.name, it.calories, it.source.name, it.createdAt.toString(),
-                        it.labelCalories, it.labelPer, it.amount, it.portion, it.folderId,
+                        it.labelCalories, it.labelPer, it.amount, it.portion, it.folderId, it.position, it.tagId,
                     )
                 },
                 fastDays = db.fastDayDao().all().map { it.date.toString() },
@@ -44,7 +47,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 goals = db.goalDao().all().map { GoalDto(it.effectiveFrom.toString(), it.calories) },
                 hiddenSuggestions = db.suggestionDao().allHidden().map { it.normalizedName },
                 settings = SettingsDto(s.goalWeightLb, s.autoBackupEnabled),
-                foodFolders = db.folderDao().all().map { FoodFolderDto(it.id, it.date.toString(), it.name, it.createdAt.toString()) },
+                foodFolders = db.folderDao().all().map { FoodFolderDto(it.id, it.date.toString(), it.name, it.createdAt.toString(), it.position) },
+                foodTags = db.tagDao().all().map { FoodTagDto(it.id, it.emoji, it.name, it.position) },
             )
         }
     }
@@ -64,23 +68,45 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
 
     /** Replaces all data. The file must come from [BackupCodec.decode]. API key and device-specific settings are untouched. */
     suspend fun replaceAll(file: BackupFile) {
+        val tags = if (file.formatVersion < 4) {
+            STARTER_TAGS.mapIndexed { i, (emoji, name) -> FoodTag(i + 1L, emoji, name, i) }
+        } else {
+            file.foodTags.map { FoodTag(it.id, it.emoji, it.name, it.position) }
+        }
+        val tagIds = tags.map { it.id }.toSet()
+        var folders = file.foodFolders.map {
+            FoodFolder(it.id, LocalDate.parse(it.date), it.name, Instant.parse(it.createdAt), it.position ?: 0)
+        }
+        var foods = file.foodEntries.map {
+            FoodEntry(
+                it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt),
+                it.labelCalories ?: it.calories, it.labelPer, it.amount, it.portion ?: it.amount, it.folderId,
+                it.position ?: 0, it.tagId?.takeIf { id -> id in tagIds },
+            )
+        }
+        // A day with any unnumbered item is numbered by time added, so no day ends up half and half.
+        val unnumbered = file.foodEntries.filter { it.position == null }.map { it.date } +
+            file.foodFolders.filter { it.position == null }.map { it.date }
+        if (unnumbered.isNotEmpty()) {
+            val dates = unnumbered.map { LocalDate.parse(it) }.toSet()
+            val (numberedFoods, numberedFolders) = timeAddedPositions(foods.filter { it.date in dates }, folders.filter { it.date in dates })
+            val foodPos = numberedFoods.associate { it.id to it.position }
+            val folderPos = numberedFolders.associate { it.id to it.position }
+            foods = foods.map { f -> foodPos[f.id]?.let { f.copy(position = it) } ?: f }
+            folders = folders.map { f -> folderPos[f.id]?.let { f.copy(position = it) } ?: f }
+        }
         db.withTransaction {
             db.foodDao().deleteAll()
             db.folderDao().deleteAll()
+            db.tagDao().deleteAll()
             db.fastDayDao().deleteAll()
             db.weightDao().deleteAll()
             db.goalDao().deleteAll()
             db.suggestionDao().deleteAllHidden()
 
-            db.folderDao().insertAll(file.foodFolders.map {
-                FoodFolder(it.id, LocalDate.parse(it.date), it.name, Instant.parse(it.createdAt))
-            })
-            db.foodDao().insertAll(file.foodEntries.map {
-                FoodEntry(
-                    it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt),
-                    it.labelCalories ?: it.calories, it.labelPer, it.amount, it.portion ?: it.amount, it.folderId,
-                )
-            })
+            db.tagDao().insertAll(tags)
+            db.folderDao().insertAll(folders)
+            db.foodDao().insertAll(foods)
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })
             db.weightDao().insertAll(file.weights.map { WeightEntry(LocalDate.parse(it.date), it.weightLb) })
             db.goalDao().insertAll(file.goals.map { CalorieGoal(LocalDate.parse(it.effectiveFrom), it.calories) })

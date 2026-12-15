@@ -97,6 +97,57 @@ class BackupRepositoryTest {
         assertNull(e.folderId)
     }
 
+    @Test fun roundTripKeepsPositionsAndTags() = runTest {
+        val day = LocalDate.of(2026, 12, 10)
+        val created = Instant.parse("2026-12-10T08:00:00Z")
+        val tags = listOf(FoodTag(5, "x", "Zed", 1), FoodTag(9, "y", "Why", 0))
+        val folder = FoodFolder(3, day, "Snacks", created, position = 2)
+        val foods = listOf(
+            FoodEntry(1, day, "A", 100, EntrySource.MANUAL, created, position = 0, tagId = 9),
+            FoodEntry(2, day, "B", 100, EntrySource.MANUAL, created, folderId = 3, position = 1, tagId = 5),
+            FoodEntry(3, day, "C", 100, EntrySource.MANUAL, created, folderId = 3, position = 0),
+            FoodEntry(4, day, "D", 100, EntrySource.MANUAL, created, position = 1),
+        )
+        val db1 = newDb()
+        db1.tagDao().deleteAll(); db1.tagDao().insertAll(tags)
+        db1.folderDao().insert(folder); db1.foodDao().insertAll(foods)
+        val text = BackupCodec.encode(BackupRepository(db1, newSettings("p1")).snapshot(now))
+        val db2 = newDb()
+        BackupRepository(db2, newSettings("p2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(tags.sortedBy { it.position }, db2.tagDao().all())
+        assertEquals(listOf(folder), db2.folderDao().all())
+        assertEquals(foods, db2.foodDao().all())
+    }
+
+    @Test fun version3FileGetsStarterTagsAndTimeOrder() = runTest {
+        val text = """{"formatVersion": 3, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [
+            {"id": 1, "date": "2026-12-10", "name": "Late", "calories": 100, "source": "MANUAL", "createdAt": "2026-12-10T20:00:00Z"},
+            {"id": 2, "date": "2026-12-10", "name": "Early", "calories": 100, "source": "MANUAL", "createdAt": "2026-12-10T08:00:00Z"},
+            {"id": 3, "date": "2026-12-10", "name": "InFolder", "calories": 100, "source": "MANUAL", "createdAt": "2026-12-10T12:00:00Z", "folderId": 7}
+            ], "foodFolders": [{"id": 7, "date": "2026-12-10", "name": "F", "createdAt": "2026-12-10T12:00:00Z"}],
+            "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val db = newDb()
+        db.tagDao().deleteAll(); db.tagDao().insert(FoodTag(99, "q", "Old", 0))
+        BackupRepository(db, newSettings("v3")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(app.caloriecount.domain.STARTER_TAGS, db.tagDao().all().map { it.emoji to it.name })
+        val pos = db.foodDao().all().associate { it.id to it.position }
+        assertEquals(mapOf(1L to 2, 2L to 0, 3L to 0), pos)
+        assertEquals(1, db.folderDao().all().single().position)
+    }
+
+    @Test fun unknownTagIdRestoresUntagged() = runTest {
+        val text = """{"formatVersion": 4, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [
+            {"id": 1, "date": "2026-12-10", "name": "A", "calories": 100, "source": "MANUAL", "createdAt": "2026-12-10T08:00:00Z", "position": 0, "tagId": 42},
+            {"id": 2, "date": "2026-12-10", "name": "B", "calories": 100, "source": "MANUAL", "createdAt": "2026-12-10T09:00:00Z", "position": 1, "tagId": 5}
+            ], "foodTags": [{"id": 5, "emoji": "x", "name": "Five", "position": 0}],
+            "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val db = newDb()
+        BackupRepository(db, newSettings("u")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(listOf(null, 5L), db.foodDao().all().sortedBy { it.id }.map { it.tagId })
+    }
+
     @Test fun foldersRoundTripAndReplaceOldOnes() = runTest {
         val day = LocalDate.of(2026, 12, 10)
         val created = Instant.parse("2026-12-10T08:00:00Z")

@@ -69,6 +69,9 @@ object BackupCodec {
         if (inFolders.any { folderDates[it.folderId] != LocalDate.parse(it.date) }) return false
         if (folderDates.keys != inFolders.mapNotNull { it.folderId }.toSet()) return false // a folder without foods
 
+        if (f.foodTags.map { it.id }.toSet().size != f.foodTags.size) return false
+        if (f.foodTags.map { it.name.lowercase() }.toSet().size != f.foodTags.size) return false
+
         val fastDates = f.fastDays.map { LocalDate.parse(it) }
         if (fastDates.toSet().size != fastDates.size) return false
         if (fastDates.any { it in entryDates }) return false
