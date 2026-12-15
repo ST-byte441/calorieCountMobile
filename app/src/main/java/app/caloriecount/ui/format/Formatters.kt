@@ -31,3 +31,10 @@ fun formatWeight(lb: Double): String = String.format(Locale.US, "%.1f lb", lb)
 
 fun remainingText(total: Int, goal: Int): String =
     if (total > goal) "+${formatCalories(total - goal)} over" else "${formatCalories(goal - total)} left"
+
+/** "6:58 am": lowercase am/pm, no leading zero. */
+fun formatClock(minuteOfDay: Int): String {
+    val hour = minuteOfDay / 60
+    val h12 = if (hour % 12 == 0) 12 else hour % 12
+    return String.format(Locale.US, "%d:%02d %s", h12, minuteOfDay % 60, if (hour < 12) "am" else "pm")
+}
