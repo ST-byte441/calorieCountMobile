@@ -1,5 +1,7 @@
 package app.caloriecount.llm
 
+import app.caloriecount.domain.formatAmount
+
 object EstimatorPrompt {
     const val SYSTEM =
         "You estimate calories for a food log. The user describes what they ate, usually with a rough amount. " +
@@ -15,6 +17,15 @@ object EstimatorPrompt {
         "a metric amount, keep their wording. If the amount is vague or missing, assume a typical US portion. " +
         "Give calories as a whole number. Always return your best estimate; never refuse and never ask a " +
         "question."
+
+    const val REESTIMATE_SYSTEM = SYSTEM + " You are given foods already logged as one meal, with their calories, " +
+        "per and amount, and the user's correction. Return the full corrected list: you may change, split, add or " +
+        "remove foods. Keep foods the correction doesn't affect as they are."
+
+    /** One food per line as `name | calories | per | amount`, then the correction. */
+    fun reestimateMessage(current: List<EstimatedItem>, correction: String): String =
+        current.joinToString("\n") { "${it.name} | ${it.serving.calories} | ${formatAmount(it.serving.per)} | ${formatAmount(it.serving.amount)}" } +
+            "\nCorrection: " + correction.trim().ifEmpty { "none" }
 
     fun tagLine(tags: List<String>): String =
         "Also give each item a tag from this list, or \"\" if none fits: ${tags.joinToString(", ")}."

@@ -2,6 +2,7 @@ package app.caloriecount.ui.day
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +41,9 @@ fun FolderRow(
     onToggle: () -> Unit,
     onRename: () -> Unit,
     onUngroup: () -> Unit,
+    onReestimate: () -> Unit,
+    /** False without an API key: the menu item shows, disabled, with what to do. */
+    canReestimate: Boolean,
     /** Moves the folder up (-1) or down (1) in the list. */
     onMoveBy: (Int) -> Unit,
     /** Goes on the drag handle; see [dragHandle]. */
@@ -71,6 +75,15 @@ fun FolderRow(
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("Re-estimate…")
+                                if (!canReestimate) Text("Add an API key in Settings", style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        onClick = { menu = false; onReestimate() }, enabled = canReestimate,
+                    )
                     DropdownMenuItem(text = { Text("Ungroup") }, onClick = { menu = false; onUngroup() })
                 }
             }

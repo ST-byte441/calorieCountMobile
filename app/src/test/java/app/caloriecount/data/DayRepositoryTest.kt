@@ -421,4 +421,88 @@ class DayRepositoryTest {
         val added = r.addSuggestion(dec11, "Tea", Serving(5), null, a)
         assertEquals(a, added.entry.tagId)
     }
+    /** A folder "Lunch" on dec12 after a loose food, holding A (added first) and B, and a later loose food. */
+    private suspend fun lunch(r: DayRepository): Pair<FoodFolder, List<FoodEntry>> {
+        val loose = r.addEntries(dec12, listOf(NewEntry("Before", 10)), EntrySource.MANUAL)
+        val a = r.addEntries(dec12, listOf(NewEntry("A", 100)), EntrySource.MANUAL).single()
+        val b = r.addEntries(dec12, listOf(NewEntry("B", Serving(200, 2.0, 3.0), tag("Meal"))), EntrySource.MANUAL).single()
+        val folder = FolderRepository(db).create("Lunch", listOf(a.id, b.id))!!.first
+        r.addEntries(dec12, listOf(NewEntry("After", 20)), EntrySource.MANUAL)
+        assertEquals(1, loose.size)
+        return db.folderDao().byId(folder.id)!! to db.foodDao().inFolder(folder.id)
+    }
+
+    @Test fun replaceKeepsFolderPlaceAndEarliestTime() = runTest {
+        var now = java.time.Instant.parse("2026-12-12T08:00:00Z")
+        val r = DayRepository(db, today) { now }
+        val (folder, before) = lunch(r)
+        val earliest = before.minOf { it.createdAt }
+        now = java.time.Instant.parse("2026-12-12T20:00:00Z")
+        val order = r.observeDay(dec12).first().items
+        val t = tag("Snack")
+        val result = r.replaceFolderFoods(folder.id, listOf(NewEntry("X", 300, t), NewEntry("Y", Serving(50, 1.0, 2.0)), NewEntry("Z", 5)))!!
+        assertEquals(folder, result.folder)
+        assertEquals(before.toSet(), result.removed.toSet())
+        assertEquals(db.folderDao().byId(folder.id), folder) // same id, name and place
+        val inside = db.foodDao().inFolder(folder.id).sortedBy { it.position }
+        assertEquals(listOf("X", "Y", "Z"), inside.map { it.name })
+        assertEquals(listOf(0, 1, 2), inside.map { it.position })
+        assertEquals(result.added.toSet(), inside.toSet())
+        assertTrue(inside.all { it.createdAt == earliest && it.source == EntrySource.LLM && it.date == dec12 })
+        assertEquals(listOf(t, null, null), inside.map { it.tagId })
+        assertEquals(100, inside[1].calories)
+        before.forEach { assertNull(db.foodDao().byId(it.id)) }
+        val after = r.observeDay(dec12).first().items
+        assertEquals(order.map { it::class to (it as? DayItem.Folder)?.folder?.id }, after.map { it::class to (it as? DayItem.Folder)?.folder?.id })
+        assertEquals(listOf("Before", "After"), r.observeDay(dec12).first().entries.filter { it.folderId == null }.map { it.name })
+    }
+
+    @Test fun replaceUsesFoodsAtSaveTime() = runTest {
+        val r = repo()
+        val (folder, before) = lunch(r)
+        // Changes made after the re-estimate was opened: one food edited, one added, one moved out.
+        r.editEntry(before[0].id, "A edited", Serving(111), null)
+        val late = r.addEntries(dec12, listOf(NewEntry("Late", 40)), EntrySource.MANUAL, folder.id).single()
+        FolderRepository(db).move(before[1].id, null)
+        val result = r.replaceFolderFoods(folder.id, listOf(NewEntry("New", 500)))!!
+        assertEquals(setOf("A edited", "Late"), result.removed.map { it.name }.toSet())
+        assertEquals(111, result.removed.first { it.id == before[0].id }.calories)
+        assertNotNull(db.foodDao().byId(before[1].id)) // moved out, so it isn't replaced
+        assertNull(db.foodDao().byId(late.id))
+        assertEquals(listOf("New"), db.foodDao().inFolder(folder.id).map { it.name })
+        val names = r.observeDay(dec12).first().entries.map { it.name }.sorted()
+        assertEquals(listOf("After", "B", "Before", "New"), names)
+    }
+
+    @Test fun undoReplaceRestoresExactly() = runTest {
+        val r = repo()
+        val (folder, before) = lunch(r)
+        val dayBefore = r.observeDay(dec12).first()
+        val result = r.replaceFolderFoods(folder.id, listOf(NewEntry("X", 300), NewEntry("Y", 50)))!!
+        r.undoReplace(result)
+        val day = r.observeDay(dec12).first()
+        assertEquals(dayBefore.entries.toSet(), day.entries.toSet())
+        assertEquals(dayBefore.items, day.items)
+        assertEquals(before.toSet(), db.foodDao().inFolder(folder.id).toSet())
+        result.added.forEach { assertNull(db.foodDao().byId(it.id)) }
+
+        // The folder deleted meanwhile comes back with its id, name and place.
+        val again = r.replaceFolderFoods(folder.id, listOf(NewEntry("X", 300)))!!
+        r.deleteEntry(again.added.single())
+        assertNull(db.folderDao().byId(folder.id))
+        r.undoReplace(again)
+        assertEquals(folder, db.folderDao().byId(folder.id))
+        assertEquals(dayBefore.items, r.observeDay(dec12).first().items)
+    }
+
+    @Test fun replaceOnGoneFolderIsNull() = runTest {
+        val r = repo()
+        val (folder, before) = lunch(r)
+        assertNull(r.replaceFolderFoods(folder.id, emptyList()))
+        assertEquals(before.toSet(), db.foodDao().inFolder(folder.id).toSet())
+        FolderRepository(db).ungroup(folder.id)
+        val dayBefore = r.observeDay(dec12).first().entries
+        assertNull(r.replaceFolderFoods(folder.id, listOf(NewEntry("X", 300))))
+        assertEquals(dayBefore, r.observeDay(dec12).first().entries)
+    }
 }

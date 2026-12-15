@@ -13,7 +13,7 @@ import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.parseServing
 import app.caloriecount.llm.CalorieEstimator
-import app.caloriecount.llm.EstimateError
+import app.caloriecount.llm.errorCopy
 import app.caloriecount.llm.EstimateResult
 import app.caloriecount.llm.EstimatedItem
 import app.caloriecount.ui.common.servingTexts
@@ -33,6 +33,13 @@ data class ReviewItem(
 ) {
     val serving: Serving? get() = parseServing(caloriesText, perText, amountText)
     val isValid: Boolean get() = name.isNotBlank() && serving != null
+}
+
+/** An AI item ready to review. Its tag is the one last used for that name, else the AI's guess. */
+suspend fun reviewItem(i: EstimatedItem, tags: List<FoodTag>, days: DayRepository): ReviewItem {
+    val (calories, per, amount) = servingTexts(i.serving)
+    val guess = i.tag?.let { name -> tags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id }
+    return ReviewItem(i.name, calories, per, amount, days.rememberedTag(i.name) ?: guess)
 }
 
 sealed interface AddFoodMode {
@@ -165,18 +172,12 @@ class AddFoodViewModel(
             val tags = tagRepo.observeAll().first()
             when (val r = estimator.estimate(st.text.trim(), tags.map { it.name })) {
                 is EstimateResult.Success -> {
-                    val items = r.items.map { i -> reviewItem(i, tags) }
+                    val items = r.items.map { i -> reviewItem(i, tags, days) }
                     update { it.copy(mode = AddFoodMode.Review(items)) }
                 }
                 is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error), showManual = true) }
             }
         }
-    }
-
-    private suspend fun reviewItem(i: EstimatedItem, tags: List<FoodTag>): ReviewItem {
-        val (calories, per, amount) = servingTexts(i.serving)
-        val guess = i.tag?.let { name -> tags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id }
-        return ReviewItem(i.name, calories, per, amount, days.rememberedTag(i.name) ?: guess)
     }
 
     fun editItem(index: Int, item: ReviewItem) = updateReview { list ->
@@ -244,13 +245,5 @@ class AddFoodViewModel(
                 )
             }
         }
-    }
-
-    private fun errorCopy(e: EstimateError) = when (e) {
-        EstimateError.NO_KEY -> "Add your Anthropic API key in Settings to use AI estimates."
-        EstimateError.AUTH -> "Your API key was rejected. Check it in Settings."
-        EstimateError.NETWORK -> "Couldn't reach the AI service. Check your connection or enter calories yourself."
-        EstimateError.RATE_LIMITED -> "The AI service is busy. Try again in a moment."
-        EstimateError.SERVER, EstimateError.BAD_RESPONSE -> "Couldn't get an estimate. Try rephrasing or enter calories yourself."
     }
 }

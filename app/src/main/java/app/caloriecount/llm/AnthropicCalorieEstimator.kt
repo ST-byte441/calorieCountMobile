@@ -53,7 +53,13 @@ class AnthropicCalorieEstimator(
         return client
     }
 
-    override suspend fun estimate(description: String, tags: List<String>): EstimateResult {
+    override suspend fun estimate(description: String, tags: List<String>): EstimateResult =
+        send(EstimatorPrompt.SYSTEM, description, tags)
+
+    override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>): EstimateResult =
+        send(EstimatorPrompt.REESTIMATE_SYSTEM, EstimatorPrompt.reestimateMessage(current, correction), tags)
+
+    private suspend fun send(system: String, userMessage: String, tags: List<String>): EstimateResult {
         val key = apiKey()?.takeIf { it.isNotBlank() }
             ?: return EstimateResult.Failure(EstimateError.NO_KEY)
         return withContext(io) {
@@ -61,8 +67,8 @@ class AnthropicCalorieEstimator(
                 val params = MessageCreateParams.builder()
                     .model(LlmConfig.MODEL)
                     .maxTokens(LlmConfig.MAX_TOKENS)
-                    .system(if (tags.isEmpty()) EstimatorPrompt.SYSTEM else EstimatorPrompt.SYSTEM + " " + EstimatorPrompt.tagLine(tags))
-                    .addUserMessage(description)
+                    .system(if (tags.isEmpty()) system else system + " " + EstimatorPrompt.tagLine(tags))
+                    .addUserMessage(userMessage)
                     .outputConfig(
                         OutputConfig.builder()
                             .effort(OutputConfig.Effort.LOW)

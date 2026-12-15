@@ -37,8 +37,13 @@ import java.io.File
 
 private val Context.settingsDataStore by preferencesDataStore(name = SETTINGS_DATASTORE_NAME)
 
-/** [updatesOverride] lets tests supply a manager that never reaches the network. */
-class AppContainer(private val context: Context, updatesOverride: UpdateManager? = null) {
+/** The overrides let tests supply a manager that never reaches the network, a key store and an estimator. */
+class AppContainer(
+    private val context: Context,
+    updatesOverride: UpdateManager? = null,
+    apiKeysOverride: ApiKeyStore? = null,
+    estimatorOverride: CalorieEstimator? = null,
+) {
     private val appContext = context.applicationContext
 
     val db: AppDatabase by lazy { buildDatabase(appContext) }
@@ -53,12 +58,12 @@ class AppContainer(private val context: Context, updatesOverride: UpdateManager?
     val weights: WeightRepository by lazy { WeightRepository(db) }
     val settings: SettingsStore by lazy { SettingsStore(appContext.settingsDataStore) }
     val apiKeys: ApiKeyStore by lazy {
-        KeystoreApiKeyStore(
+        apiKeysOverride ?: KeystoreApiKeyStore(
             appContext.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE),
             AndroidKeystoreKeyProvider(),
         )
     }
-    val estimator: CalorieEstimator by lazy { AnthropicCalorieEstimator(apiKey = { apiKeys.get() }) }
+    val estimator: CalorieEstimator by lazy { estimatorOverride ?: AnthropicCalorieEstimator(apiKey = { apiKeys.get() }) }
     val suggestions: SuggestionRepository by lazy { SuggestionRepository(db, today) }
     val backups: BackupRepository by lazy { BackupRepository(db, settings) }
     val scheduler: BackupScheduler by lazy { BackupScheduler(WorkManager.getInstance(appContext)) }

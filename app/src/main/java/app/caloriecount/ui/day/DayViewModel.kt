@@ -7,6 +7,7 @@ import app.caloriecount.data.DeletedEntry
 import app.caloriecount.data.FolderChange
 import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.OrderRepository
+import app.caloriecount.data.ReplacedFolder
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.CalendarDay
@@ -57,6 +58,8 @@ data class DayUiState(
     val canGoNext: Boolean,
     val today: LocalDate,
     val tags: List<FoodTag> = emptyList(),
+    /** Whether an API key is set, so AI features can be offered. */
+    val hasApiKey: Boolean = false,
 )
 
 data class CalendarUiState(
@@ -84,6 +87,8 @@ class DayViewModel(
     /** Shared by all days and kept only while the app runs, so folders start closed after that. */
     private val _openFolders: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
     private val tags: Flow<List<FoodTag>> = flowOf(emptyList()),
+    /** Read at start and on each resume, as the key is changed in Settings. */
+    private val hasApiKey: () -> Boolean = { false },
 ) : ViewModel() {
     val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
     private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
@@ -98,6 +103,7 @@ class DayViewModel(
     private val currentDate = MutableStateFlow(initialDate)
     private val currentToday = MutableStateFlow(today.date())
     private val confirmFlag = MutableStateFlow(false)
+    private val keyFlag = MutableStateFlow(hasApiKey())
     /** The month the open calendar shows; null while it is closed. */
     private val calendarMonth = MutableStateFlow<YearMonth?>(null)
     private var lastDelete: Deferred<DeletedEntry?>? = null
@@ -105,7 +111,7 @@ class DayViewModel(
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
             .flatMapLatest { (d, t) ->
-                combine(days.observeDay(d), confirmFlag, tagList) { view, confirm, tagRows ->
+                combine(days.observeDay(d), confirmFlag, tagList, keyFlag) { view, confirm, tagRows, key ->
                     DayUiState(
                         date = d,
                         isToday = d == t,
@@ -120,6 +126,7 @@ class DayViewModel(
                         canGoNext = d.isBefore(t),
                         today = t,
                         tags = tagRows,
+                        hasApiKey = key,
                     )
                 }
             }
@@ -167,6 +174,7 @@ class DayViewModel(
     }
 
     fun onResume() {
+        keyFlag.value = hasApiKey()
         val old = currentToday.value
         val now = today.date()
         if (now == old) return
@@ -291,6 +299,11 @@ class DayViewModel(
 
     fun undoFolderChange(change: FolderChange) {
         viewModelScope.launch { folders.undo(change) }
+    }
+
+    /** Puts back the foods a re-estimate replaced. */
+    fun undoReplace(r: ReplacedFolder) {
+        viewModelScope.launch { days.undoReplace(r) }
     }
 
     fun undoAdded(add: SuggestionAdd) {

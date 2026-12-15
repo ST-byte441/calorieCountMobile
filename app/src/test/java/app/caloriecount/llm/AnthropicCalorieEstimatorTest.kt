@@ -177,4 +177,42 @@ class AnthropicCalorieEstimatorTest {
         assertEquals(setOf("name", "calories", "per", "amount"), item["properties"]!!.jsonObject.keys)
         assertTrue(!body.contains("Also give each item a tag"))
     }
+    @Test fun reestimateSendsCurrentFoodsAndCorrection() {
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1,"tag":""}]}"""))
+        runBlocking {
+            estimator().reestimate(
+                listOf(EstimatedItem("Pepperoni pizza, slice", Serving(570, 2.0, 3.0)), EstimatedItem("Latte, 16 fl oz", 190)),
+                "it was a small latte", listOf("Drink"),
+            )
+        }
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val system = body["system"].toString()
+        assertTrue(system.contains("never ask a question"))
+        assertTrue(system.contains("Return the full corrected list: you may change, split, add or remove foods."))
+        assertTrue(system.contains("Also give each item a tag from this list"))
+        val user = body["messages"]!!.jsonArray.single().jsonObject["content"].toString()
+        assertTrue(user, user.contains("Pepperoni pizza, slice | 570 | 2 | 3\\nLatte, 16 fl oz | 190 | 1 | 1\\nCorrection: it was a small latte"))
+        assertTrue(firstItem(body.toString())["properties"]!!.jsonObject.keys.contains("tag"))
+
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1}]}"""))
+        runBlocking { estimator().reestimate(listOf(EstimatedItem("Toast", 100)), "  ", emptyList()) }
+        val second = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertTrue(second["messages"].toString().contains("Toast | 100 | 1 | 1\\nCorrection: none"))
+    }
+
+    @Test fun reestimateParsesSplitItems() {
+        server.enqueue(
+            reply("""{"items":[{"name":"Burger","calories":550,"per":1,"amount":1,"tag":"meal"},{"name":"Fries, medium","calories":320,"per":1,"amount":1,"tag":""}]}"""),
+        )
+        val r = runBlocking { estimator().reestimate(listOf(EstimatedItem("Burger and fries", 900)), "split them", listOf("Meal")) }
+        assertEquals(
+            EstimateResult.Success(listOf(EstimatedItem("Burger", Serving(550), "Meal"), EstimatedItem("Fries, medium", 320))),
+            r,
+        )
+        server.enqueue(reply("""{"items":[]}"""))
+        assertEquals(
+            EstimateResult.Failure(EstimateError.BAD_RESPONSE),
+            runBlocking { estimator().reestimate(listOf(EstimatedItem("A", 1)), "", emptyList()) },
+        )
+    }
 }

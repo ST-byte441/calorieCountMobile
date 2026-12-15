@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.formatAmount
+import app.caloriecount.ui.common.ReviewList
 import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.format.formatCalories
@@ -101,22 +102,6 @@ private fun SuggestionRow(s: Suggestion, onAdd: () -> Unit, onEdit: () -> Unit, 
 
 @Composable
 private fun ReviewContent(m: AddFoodMode.Review, canSave: Boolean, tags: List<app.caloriecount.data.db.FoodTag>, vm: AddFoodViewModel) {
-    m.items.forEachIndexed { i, item ->
-        if (i > 0) HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                item.name, { vm.editItem(i, item.copy(name = it)) }, label = { Text("Name") },
-                singleLine = true, modifier = Modifier.weight(1f), isError = item.name.isBlank(),
-            )
-            TextButton(onClick = { vm.removeItem(i) }) { Text("Remove") }
-        }
-        ServingFields(
-            item.caloriesText, item.perText, item.amountText,
-            { vm.editItem(i, item.copy(caloriesText = it)) },
-            { vm.editItem(i, item.copy(perText = it)) },
-            { vm.editItem(i, item.copy(amountText = it)) },
-        )
-        TagPicker(tags, item.tagId, { vm.editItem(i, item.copy(tagId = it)) }, Modifier.fillMaxWidth())
-    }
+    ReviewList(m.items, tags, vm::editItem, vm::removeItem)
     Button(onClick = vm::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
 }

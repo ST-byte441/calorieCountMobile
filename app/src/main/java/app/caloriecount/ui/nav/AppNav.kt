@@ -37,6 +37,10 @@ import app.caloriecount.ui.addfood.AddFoodSheet
 import app.caloriecount.ui.addfood.AddFoodViewModel
 import app.caloriecount.ui.day.DayScreen
 import app.caloriecount.ui.day.DayViewModel
+import app.caloriecount.ui.day.ReestimateSheet
+import app.caloriecount.ui.day.ReestimateViewModel
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.util.UUID
 import app.caloriecount.ui.trends.TrendsScreen
 import app.caloriecount.ui.trends.TrendsViewModel
 import app.caloriecount.ui.weight.WeightScreen
@@ -181,7 +185,14 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
-        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.order, container.today, date, container.openFolders, container.tags.observeAll()) } },
+        factory = viewModelFactory {
+            initializer {
+                DayViewModel(
+                    container.days, container.folders, container.order, container.today, date, container.openFolders,
+                    container.tags.observeAll(), hasApiKey = { !container.apiKeys.get().isNullOrBlank() },
+                )
+            }
+        },
     )
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, vm) {
@@ -214,5 +225,15 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
             },
         )
         AddFoodSheet(addVm, onDismiss, onAdded)
+    }, reestimateSheet = { folderId, onDismiss, onSaved ->
+        // A new model for each opening, so it starts from the folder as it is then.
+        val opening = rememberSaveable { UUID.randomUUID().toString() }
+        val reVm: ReestimateViewModel = viewModel(
+            key = "reestimate-$folderId-$opening",
+            factory = viewModelFactory {
+                initializer { ReestimateViewModel(folderId, container.days, container.tags, container.estimator) }
+            },
+        )
+        ReestimateSheet(reVm, onDismiss, onSaved)
     })
 }

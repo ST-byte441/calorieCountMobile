@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
+import app.caloriecount.data.ReplacedFolder
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodFolder
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 fun DayScreen(
     viewModel: DayViewModel,
     addFoodSheet: @Composable (date: java.time.LocalDate, folderId: Long?, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
+    reestimateSheet: @Composable (folderId: Long, onDismiss: () -> Unit, onSaved: (ReplacedFolder) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     backupBanner: @Composable () -> Unit = {},
 ) {
@@ -60,6 +62,8 @@ fun DayScreen(
     var moving by remember { mutableStateOf<FoodEntry?>(null) }
     var naming by remember { mutableStateOf<List<FoodEntry>?>(null) }
     var renaming by remember { mutableStateOf<FoodFolder?>(null) }
+    /** The folder the re-estimate sheet is open for. */
+    var reestimating by remember { mutableStateOf<Long?>(null) }
     val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
@@ -189,6 +193,7 @@ fun DayScreen(
                                     FolderRow(
                                         item, open, onToggle = { viewModel.toggleFolder(folder.id) },
                                         onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
+                                        onReestimate = { reestimating = folder.id }, canReestimate = s.hasApiKey,
                                         onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
                                         handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)),
                                         modifier = Modifier.insertLine(drag, folderKey(folder.id))
@@ -251,6 +256,12 @@ fun DayScreen(
     if (showAdd) {
         addFoodSheet(s.date, addingTo, { showAdd = false }) { added ->
             offerUndo("Added") { viewModel.undoAdded(added) }
+        }
+    }
+
+    reestimating?.let { id ->
+        reestimateSheet(id, { reestimating = null }) { replaced ->
+            offerUndo("Folder re-estimated") { viewModel.undoReplace(replaced) }
         }
     }
 

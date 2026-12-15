@@ -40,6 +40,9 @@ data class SuggestionAdd(val entry: FoodEntry, val before: FoodEntry?)
 /** The row as it was stored, which can be newer than the one on screen, and the [folder] it was in. */
 data class DeletedEntry(val entry: FoodEntry, val folder: FoodFolder?)
 
+/** A re-estimated [folder]: the foods it had, and the ones that replaced them. */
+data class ReplacedFolder(val folder: FoodFolder, val removed: List<FoodEntry>, val added: List<FoodEntry>)
+
 data class DayView(
     val date: LocalDate,
     val state: DayState,
@@ -223,6 +226,53 @@ class DayRepository(
             fastDao.delete(entry.date)
             val folderId = entry.folderId?.let { folderDao.byId(it)?.id ?: folder?.let { f -> folderDao.insert(f) } }
             foodDao.insertAll(listOf(entry.copy(folderId = folderId)))
+        }
+    }
+
+    /** The folder and its foods in their order, or null if it's gone. */
+    suspend fun folderWithFoods(folderId: Long): Pair<FoodFolder, List<FoodEntry>>? = db.withTransaction {
+        folderDao.byId(folderId)?.let { it to foodDao.inFolder(it.id).sortedWith(compareBy({ e -> e.position }, { e -> e.createdAt }, { e -> e.id })) }
+    }
+
+    /**
+     * Replaces the foods in the folder now, whatever they are, with [items] in that order. The folder keeps its id, name
+     * and place, and the new foods keep the earliest time of the old ones. Null, changing nothing, if the folder is gone
+     * or [items] is empty.
+     */
+    suspend fun replaceFolderFoods(folderId: Long, items: List<NewEntry>): ReplacedFolder? {
+        val cleaned = items.map { it.copy(name = it.name.trim()) }
+        require(cleaned.all { it.name.isNotEmpty() }) { "Entry name must not be blank" }
+        require(cleaned.all { it.serving.total != null }) { "Calories must be in 0..20000" }
+        if (cleaned.isEmpty()) return null
+        return db.withTransaction {
+            val folder = folderDao.byId(folderId) ?: return@withTransaction null
+            val removed = foodDao.inFolder(folder.id)
+            val createdAt = removed.minOfOrNull { it.createdAt } ?: clock().truncatedTo(ChronoUnit.MILLIS)
+            removed.forEach { foodDao.delete(it) }
+            val liveTags = tagDao.all().map { it.id }.toSet()
+            val rows = cleaned.mapIndexed { i, it ->
+                FoodEntry(
+                    date = folder.date, name = it.name, calories = 0, source = EntrySource.LLM, createdAt = createdAt,
+                    folderId = folder.id, position = i, tagId = it.tagId?.takeIf { id -> id in liveTags },
+                ).withServing(it.serving)
+            }
+            val ids = foodDao.insertAll(rows)
+            ReplacedFolder(folder, removed, rows.zip(ids) { row, id -> row.copy(id = id) })
+        }
+    }
+
+    /** Takes back [r]: the new foods still there go, and the old ones come back as they were, with their folder. */
+    suspend fun undoReplace(r: ReplacedFolder) {
+        db.withTransaction {
+            r.added.forEach { added -> foodDao.byId(added.id)?.let { foodDao.delete(it) } }
+            if (folderDao.byId(r.folder.id) == null) folderDao.insert(r.folder)
+            val liveTags = tagDao.all().map { it.id }.toSet()
+            val back = r.removed.filter { foodDao.byId(it.id) == null }.map { it.copy(tagId = it.tagId?.takeIf { id -> id in liveTags }) }
+            if (back.isNotEmpty()) {
+                fastDao.delete(r.folder.date)
+                foodDao.insertAll(back)
+            }
+            folderDao.deleteEmpty()
         }
     }
 }

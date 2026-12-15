@@ -43,6 +43,7 @@ import java.time.LocalDate
 private class FakeEstimator(var result: EstimateResult) : CalorieEstimator {
     var lastTags: List<String>? = null
     override suspend fun estimate(description: String, tags: List<String>): EstimateResult { lastTags = tags; return result }
+    override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>) = result
 }
 
 private class CountingSuggestions(db: AppDatabase, today: Today) : SuggestionRepository(db, today) {

@@ -28,6 +28,16 @@ import app.caloriecount.data.db.EntrySource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import app.caloriecount.AppContainer
+import app.caloriecount.llm.CalorieEstimator
+import app.caloriecount.llm.EstimateResult
+import app.caloriecount.llm.EstimatedItem
+import app.caloriecount.settings.ApiKeyStore
+import androidx.compose.ui.test.assertIsEnabled
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,12 +45,40 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
+private class FakeKeys(var key: String? = null) : ApiKeyStore {
+    override fun get() = key
+    override fun set(key: String) { this.key = key }
+    override fun clear() { key = null }
+}
+
+private class FakeEstimator : CalorieEstimator {
+    var reply: EstimateResult = EstimateResult.Success(emptyList())
+    var lastCorrection: String? = null
+    override suspend fun estimate(description: String, tags: List<String>) = reply
+    override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>): EstimateResult {
+        lastCorrection = correction
+        return reply
+    }
+}
+
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h900dp-xhdpi")
 class FolderUiTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val keys = FakeKeys()
+    private val estimator = FakeEstimator()
+
+    /** Runs before the activity starts, so the screen uses the fake key and estimator. */
+    private val fakes = object : ExternalResource() {
+        override fun before() {
+            val app = ApplicationProvider.getApplicationContext<CalorieApp>()
+            app.container = AppContainer(app, apiKeysOverride = keys, estimatorOverride = estimator)
+        }
+    }
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val chain: RuleChain = RuleChain.outerRule(fakes).around(compose)
+    private val rule get() = compose
 
     /** Logs [foods] today, with those in [inside] in a closed folder. */
     private fun seed(vararg foods: Pair<String, Int>, folder: String? = null, inside: List<String> = emptyList()) {
@@ -201,5 +239,40 @@ class FolderUiTest {
     @Test fun sortButtonHiddenWhenEmpty() {
         await("Nothing logged yet")
         rule.onAllNodes(hasText("Sort")).assertCountEquals(0)
+    }
+    @Test fun reestimateDisabledWithoutKey() {
+        dinner()
+        tapIcon("Options for Dinner")
+        await("Add an API key in Settings")
+        rule.onNode(hasText("Re-estimate…") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test fun reestimateFlowReplacesFoodsAndUndo() {
+        dinner()
+        keys.key = "set"
+        // The key is checked again when the screen comes back.
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        estimator.reply = EstimateResult.Success(listOf(EstimatedItem("Ribeye, 6 oz", 480), EstimatedItem("Salad", 200)))
+        tapIcon("Options for Dinner")
+        rule.onNodeWithText("Add an API key in Settings").assertDoesNotExist()
+        tap("Re-estimate…")
+        await("Re-estimate Dinner")
+        await("Ribeye") // the current foods, read-only
+        field("What should change?").performTextInput("the steak was 6 oz")
+        tap("Send")
+        await("Ribeye, 6 oz")
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        tap("Save")
+        await("Folder re-estimated")
+        assert(estimator.lastCorrection == "the steak was 6 oz")
+        await("680 Cal") // the folder
+        await("685 Cal") // the day
+        tap("Undo")
+        await("1,050 Cal")
+        await("1,055 Cal")
+        tap("Dinner")
+        await("Ribeye")
+        rule.onNodeWithText("Ribeye, 6 oz").assertDoesNotExist()
     }
 }
