@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.NewEntry
+import app.caloriecount.data.OrderRepository
+import app.caloriecount.domain.InsertPoint
+import app.caloriecount.domain.ItemRef
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.withServing
@@ -67,7 +70,7 @@ class DayViewModelTest {
     private val openFolders = MutableStateFlow<Set<Long>>(emptySet())
 
     private fun vm(date: LocalDate = dec12) =
-        DayViewModel(repo, FolderRepository(db), today, date, openFolders).also { created += it }
+        DayViewModel(repo, FolderRepository(db), OrderRepository(db), today, date, openFolders).also { created += it }
 
     private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }
@@ -281,6 +284,46 @@ class DayViewModelTest {
         v.moveToFolder(a, null)
         v.ungroup(99)
         assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(500) { v.folderMessages.first() } })
+    }
+
+    private val DayUiState.names get() = items.map {
+        when (it) {
+            is DayItem.Food -> it.entry.name
+            is DayItem.Folder -> it.folder.name + it.entries.map { e -> e.name }
+        }
+    }
+
+    @Test fun plainMoveSendsNoMessage() = runTest {
+        val (_, _, c) = repo.addEntries(dec12, listOf(NewEntry("A", 1), NewEntry("B", 2), NewEntry("C", 4)), EntrySource.MANUAL)
+        val v = vm()
+        v.await { it.entries.size == 3 }
+        v.move(ItemRef.Food(c.id), InsertPoint(null, 0))
+        assertEquals(listOf("C", "A", "B"), v.await { it.names.first() == "C" }.names)
+        assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(500) { v.folderMessages.first() } })
+        v.moveBy(ItemRef.Food(c.id), 1)
+        assertEquals(listOf("A", "C", "B"), v.await { it.names.first() == "A" }.names)
+        v.moveBy(ItemRef.Food(c.id), 5) // past the end: still within its list
+        assertEquals(listOf("A", "B", "C"), v.await { it.names.last() == "C" }.names)
+        assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(500) { v.folderMessages.first() } })
+    }
+
+    @Test fun moveAcrossFolderSendsUndoMessage() = runTest {
+        val (a, b, c) = repo.addEntries(dec12, listOf(NewEntry("A", 1), NewEntry("B", 2), NewEntry("C", 4)), EntrySource.MANUAL)
+        val v = vm()
+        v.await { it.entries.size == 3 }
+        v.createFolder("Dinner", listOf(a, b))
+        v.message()
+        val folder = v.await { it.folder?.total == 3 }.folder!!.folder
+        v.move(ItemRef.Food(c.id), InsertPoint(folder.id, 1))
+        val moved = v.message()
+        assertEquals("Moved to Dinner", moved.text)
+        assertEquals(listOf("A", "C", "B"), v.await { it.folder?.total == 7 }.folder!!.entries.map { it.name })
+        v.undoFolderChange(moved.change)
+        assertEquals(listOf("Dinner[A, B]", "C"), v.await { it.folder?.total == 3 }.names)
+
+        v.move(ItemRef.Food(a.id), InsertPoint(null, 0))
+        assertEquals("Removed from Dinner", v.message().text)
+        assertEquals(listOf("A", "Dinner[B]", "C"), v.await { it.folder?.total == 2 }.names)
     }
 
     @Test fun openFoldersSurviveANewViewModel() = runTest {

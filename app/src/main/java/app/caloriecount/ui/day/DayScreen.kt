@@ -27,9 +27,9 @@ import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.serving
 import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.DragItem
 import app.caloriecount.domain.DropAction
-import app.caloriecount.domain.DropTarget
-import app.caloriecount.domain.Zone
+import app.caloriecount.domain.ItemRef
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
@@ -62,13 +62,15 @@ fun DayScreen(
 
     val listState = rememberLazyListState()
     val drag = remember(listState) { FoodDragState(listState) }
-    drag.targets = remember(s.items) { dropTargets(s.items) }
+    drag.items = s.items
+    drag.open = openFolders
     DragAutoScroll(drag)
     // The message would cover the remove area.
     LaunchedEffect(drag.removing) { if (drag.removing) snackbar.currentSnackbarData?.dismiss() }
     val onDrop by rememberUpdatedState { action: DropAction ->
         when (action) {
-            DropAction.None, is DropAction.Insert -> Unit
+            DropAction.None -> Unit
+            is DropAction.Insert -> viewModel.move(action.ref, action.dest)
             is DropAction.NewFolder -> naming = listOf(action.target, action.dragged)
             is DropAction.MoveInto -> viewModel.moveToFolder(action.dragged, action.folderId)
             is DropAction.TakeOut -> viewModel.moveToFolder(action.dragged, null)
@@ -89,8 +91,10 @@ fun DayScreen(
         FoodRow(
             e, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
             onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
-            onMove = { moving = e }, onDragStart = { drag.start(e) },
-            modifier = rowModifier.dropHighlight(drag, foodKey = e.id, folderId = e.folderId).alpha(if (drag.dragged?.id == e.id) 0.4f else 1f),
+            onMove = { moving = e }, onMoveBy = { viewModel.moveBy(ItemRef.Food(e.id), it) },
+            handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)),
+            modifier = rowModifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
+                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f),
         )
     }
 
@@ -165,17 +169,23 @@ fun DayScreen(
                                     FolderRow(
                                         item, open, onToggle = { viewModel.toggleFolder(folder.id) },
                                         onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
-                                        modifier = Modifier.dropHighlight(drag, foodKey = null, folderId = folder.id),
+                                        onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
+                                        handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)),
+                                        modifier = Modifier.insertLine(drag, folderKey(folder.id))
+                                            .dropHighlight(drag, foodKey = null, folderId = folder.id)
+                                            .alpha(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
                                     )
                                 }
                                 if (open) {
                                     items(item.entries, key = { foodKey(it.id) }) { foodRow(it, Modifier.padding(start = 16.dp)) }
                                     item(key = addKey(folder.id)) {
-                                        TextButton(
-                                            onClick = { addingTo = folder.id; showAdd = true },
-                                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                                                .semantics { contentDescription = "Add food to ${folder.name}" },
-                                        ) { Text("+ Add food") }
+                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id))) {
+                                            TextButton(
+                                                onClick = { addingTo = folder.id; showAdd = true },
+                                                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+                                                    .semantics { contentDescription = "Add food to ${folder.name}" },
+                                            ) { Text("+ Add food") }
+                                        }
                                     }
                                 }
                             }
@@ -183,7 +193,7 @@ fun DayScreen(
                     }
                 }
 
-                val removing = drag.dragged?.folderId != null
+                val removing = drag.removing
                 Button(
                     onClick = { if (!removing) { addingTo = null; if (viewModel.requestAddFood()) showAdd = true } },
                     colors = if (removing) {
@@ -290,19 +300,6 @@ private fun Modifier.dropHighlight(drag: FoodDragState, foodKey: Long?, folderId
         else -> false
     }
     return if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else this
-}
-
-private fun dropTargets(items: List<DayItem>): Map<String, DropTarget> = buildMap {
-    items.forEach { item ->
-        when (item) {
-            is DayItem.Food -> put(foodKey(item.entry.id), DropTarget.OnFood(item.entry, Zone.MIDDLE))
-            is DayItem.Folder -> {
-                put(folderKey(item.folder.id), DropTarget.OnFolder(item.folder.id, true, Zone.MIDDLE))
-                put(addKey(item.folder.id), DropTarget.OnFolder(item.folder.id, true, Zone.MIDDLE))
-                item.entries.forEach { put(foodKey(it.id), DropTarget.OnFood(it, Zone.MIDDLE)) }
-            }
-        }
-    }
 }
 
 /** Row keys of the day's list. */

@@ -181,7 +181,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
-        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.today, date, container.openFolders) } },
+        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.order, container.today, date, container.openFolders) } },
     )
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, vm) {

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.caloriecount.CalorieApp
@@ -21,6 +22,8 @@ import app.caloriecount.MainActivity
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.DayOrder
+import app.caloriecount.domain.ItemRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -59,23 +62,44 @@ class FolderDragTest {
     private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performClick()
     private fun bounds(node: SemanticsNodeInteraction): Rect = node.fetchSemanticsNode().boundsInRoot
 
-    /** The name line of a food or the middle of a folder, away from the buttons. */
-    private fun spot(text: String): Offset = bounds(rule.onNodeWithText(text)).let { Offset(it.left + 80f, it.top + 40f) }
+    /** The middle of a row, away from the buttons: where a drop groups. */
+    private fun spot(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.center.y) }
+    /** On a food's name line, away from the buttons: where a finger would rest to press or scroll. */
+    private fun nameLine(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.top + 40f) }
+    /** Just inside a row's top edge: where a drop inserts above it. */
+    private fun topEdge(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.top + 6f) }
+    private fun handle(name: String): Offset = bounds(rule.onNodeWithContentDescription("Reorder or group $name")).center
     private fun touch(block: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) = rule.onRoot().performTouchInput(block)
 
-    private fun pickUp(at: Offset) {
+    /** Puts a finger on [name]'s drag handle. */
+    private fun pickUp(name: String) {
+        touch { down(handle(name)) }
+        rule.waitForIdle()
+    }
+
+    /** A long press anywhere, as used to start a drag before there were handles. */
+    private fun press(at: Offset) {
         touch { down(at); advanceEventTime(700); move() }
         rule.mainClock.advanceTimeBy(700)
     }
 
     private fun dragTo(to: Offset) = touch { repeat(5) { moveBy((to - currentPosition()!!) / (5f - it)) } }
 
-    private fun drag(from: String, to: String) {
-        val target = spot(to)
-        pickUp(spot(from))
-        dragTo(target)
+    private fun drag(from: String, to: Offset) {
+        pickUp(from)
+        dragTo(to)
         touch { up() }
     }
+
+    private fun drag(from: String, to: String) = drag(from, spot(to))
+
+    private fun order(): DayOrder {
+        val container = (rule.activity.application as CalorieApp).container
+        rule.waitForIdle()
+        return runBlocking(Dispatchers.IO) { container.order.current(LocalDate.now()) }
+    }
+
+    private fun id(name: String) = stored().single { it.name == name }.id
 
     private fun assertNothingMoved() {
         rule.waitForIdle()
@@ -84,7 +108,7 @@ class FolderDragTest {
         rule.onNodeWithText("Edit entry").assertDoesNotExist()
     }
 
-    @Test fun dragOntoFoodAsksForName() {
+    @Test fun handleDragToMiddleMakesFolder() {
         seed(listOf("Ribeye", "Coffee", "Salad"))
         drag("Salad", "Ribeye")
         rule.onNodeWithText("New folder").assertIsDisplayed()
@@ -114,8 +138,8 @@ class FolderDragTest {
         tap("Dinner")
         await("Salad")
         val button = bounds(rule.onNode(hasText("+ Add food") and !androidx.compose.ui.test.hasContentDescription("Add food to Dinner")))
-        pickUp(spot("Salad"))
-        dragTo(spot("Salad") + Offset(0f, 30f))
+        pickUp("Salad")
+        dragTo(handle("Salad") + Offset(0f, 60f)) // past the touch slop
         rule.onNodeWithText("Remove from folder").assertIsDisplayed()
         assertEquals(button, bounds(rule.onNodeWithText("Remove from folder")))
         dragTo(button.center)
@@ -127,8 +151,8 @@ class FolderDragTest {
 
     @Test fun removeAreaOnlyShowsForFolderFoods() {
         seed(listOf("Ribeye", "Salad"))
-        pickUp(spot("Salad"))
-        dragTo(spot("Salad") + Offset(0f, 30f))
+        pickUp("Salad")
+        dragTo(handle("Salad") + Offset(0f, 60f)) // past the touch slop
         rule.onNodeWithText("Remove from folder").assertDoesNotExist()
         touch { up() }
         assertNothingMoved()
@@ -136,28 +160,43 @@ class FolderDragTest {
 
     private val many = (1..20).map { "Food $it" }
 
-    @Test fun swipeStillScrolls() {
+    @Test fun scrollingFromRowDoesNotDrag() {
         seed(many)
-        val from = spot("Food 5")
+        val before = order()
+        val from = nameLine("Food 5")
         touch { down(from); repeat(10) { moveBy(Offset(0f, -60f)) }; up() }
         rule.waitForIdle()
         rule.onNodeWithText("Food 1").assertDoesNotExist()
         assertNothingMoved()
+        assertEquals(before, order())
     }
 
-    @Test fun longPressWithoutMovingDoesNothing() {
+    @Test fun longPressOnRowDoesNothing() {
         seed(listOf("Ribeye", "Salad"))
-        pickUp(spot("Salad"))
+        val before = order()
+        val target = spot("Ribeye")
+        press(nameLine("Salad"))
+        dragTo(target)
         touch { up() }
         assertNothingMoved()
+        assertEquals(before, order())
         tap("Salad") // and the row still works afterwards
         rule.onNodeWithText("Edit entry").assertIsDisplayed()
+    }
+
+    @Test fun tapOnHandleDoesNothing() {
+        seed(listOf("Ribeye", "Salad"))
+        val before = order()
+        pickUp("Salad")
+        touch { up() }
+        assertNothingMoved()
+        assertEquals(before, order())
     }
 
     @Test fun holdingPlusDoesNotStartADrag() {
         seed(listOf("Ribeye", "Salad"))
         val target = spot("Ribeye")
-        pickUp(bounds(rule.onNodeWithContentDescription("One more Salad")).center)
+        press(bounds(rule.onNodeWithContentDescription("One more Salad")).center)
         dragTo(target)
         touch { up() }
         assertNothingMoved()
@@ -166,7 +205,7 @@ class FolderDragTest {
     @Test fun cancelledDragChangesNothing() {
         seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye"))
         val target = spot("Dinner")
-        pickUp(spot("Salad"))
+        pickUp("Salad")
         dragTo(target)
         touch { cancel() }
         rule.waitForIdle()
@@ -178,7 +217,7 @@ class FolderDragTest {
     @Test fun secondFingerCancels() {
         seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye"))
         val target = spot("Dinner")
-        pickUp(spot("Salad"))
+        pickUp("Salad")
         dragTo(target)
         touch { down(1, Offset(300f, 900f)); up(1); up(0) }
         rule.waitForIdle()
@@ -188,7 +227,7 @@ class FolderDragTest {
     @Test fun holdingNearTheEdgeScrolls() {
         seed(many)
         val bottom = bounds(rule.onNodeWithText("+ Add food")).top - 40f
-        pickUp(spot("Food 1"))
+        pickUp("Food 1")
         dragTo(Offset(200f, bottom))
         rule.mainClock.advanceTimeBy(20_000)
         rule.onNodeWithText("Food 20").assertIsDisplayed()
@@ -207,8 +246,8 @@ class FolderDragTest {
         await("Moved to Dinner")
         tap("Dinner")
         await("Salad")
-        pickUp(spot("Salad"))
-        dragTo(spot("Salad") + Offset(0f, 60f))
+        pickUp("Salad")
+        dragTo(handle("Salad") + Offset(0f, 60f))
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText("Moved to Dinner").assertDoesNotExist()
         touch { up() }
@@ -218,7 +257,7 @@ class FolderDragTest {
         seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye", "Salad"))
         tap("Dinner")
         await("Salad")
-        pickUp(spot("Salad"))
+        pickUp("Salad")
         dragTo(bounds(rule.onRoot()).bottomCenter - Offset(0f, 20f))
         touch { up() }
         await("Removed from Dinner")
@@ -231,12 +270,12 @@ class FolderDragTest {
         await("Moved to Dinner")
         tap("Dinner")
         await("Salad")
-        pickUp(spot("Salad")) // in a folder, but not moved
+        pickUp("Salad") // in a folder, but not moved
         rule.mainClock.advanceTimeBy(1_000)
         touch { up() }
         rule.onNodeWithText("Moved to Dinner").assertIsDisplayed()
-        pickUp(spot("Coffee")) // moved, but not in a folder
-        dragTo(spot("Coffee") + Offset(0f, 40f))
+        pickUp("Coffee") // moved, but not in a folder
+        dragTo(handle("Coffee") + Offset(0f, 40f))
         rule.mainClock.advanceTimeBy(1_000)
         touch { up() }
         rule.onNodeWithText("Moved to Dinner").assertIsDisplayed()
@@ -256,13 +295,65 @@ class FolderDragTest {
             touch { down(at + Offset(0f, 60f)); repeat(5) { moveBy(Offset(0f, -40f)) }; advanceEventTime(300); move(); up() }
             rule.waitForIdle()
         }
-        pickUp(at)
-        dragTo(at + Offset(200f, 0f))
+        // The handle nearest the finger.
+        val grip = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Reorder or group", substring = true))
+            .fetchSemanticsNodes().map { it.boundsInRoot.center }.minBy { kotlin.math.abs(it.y - at.y) }
+        touch { down(grip) }
+        dragTo(grip + Offset(-200f, 0f))
         val before = visible()
         assertTrue("the list scrolled away while the food was held in the middle", before.isNotEmpty())
         rule.mainClock.advanceTimeBy(3_000)
         assertEquals(before, visible())
         touch { cancel() }
+    }
+
+    @Test fun handleDragToTopEdgeReorders() {
+        seed(listOf("Apple", "Bread", "Cheese"), shows = "Cheese")
+        drag("Cheese", topEdge("Apple"))
+        rule.waitUntil(10_000) { order().top.firstOrNull() == ItemRef.Food(id("Cheese")) }
+        assertEquals(listOf("Cheese", "Apple", "Bread").map { ItemRef.Food(id(it)) }, order().top)
+        assertEquals(listOf(0, 1, 2), listOf("Cheese", "Apple", "Bread").map { n -> stored().single { it.name == n }.position })
+        assertNothingMoved() // a plain move, no folder and no dialog
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
+    @Test fun dragIntoOpenFolderBetweenFoods() {
+        seed(listOf("Ribeye", "Salad", "Coffee"), folder = "Dinner", inside = listOf("Ribeye", "Salad"))
+        tap("Dinner")
+        await("Salad")
+        drag("Coffee", topEdge("Salad"))
+        await("Moved to Dinner")
+        val dinner = stored().single { it.name == "Ribeye" }.folderId!!
+        assertEquals(dinner, stored().single { it.name == "Coffee" }.folderId)
+        assertEquals(listOf("Ribeye", "Coffee", "Salad").map { id(it) }, order().inFolders.getValue(dinner))
+    }
+
+    @Test fun dragFolderReordersMainList() {
+        seed(listOf("Apple", "Bread", "Cheese"), folder = "Dinner", inside = listOf("Cheese"))
+        val dinner = stored().single { it.name == "Cheese" }.folderId!!
+        assertEquals(ItemRef.Folder(dinner), order().top.last())
+        drag("Dinner", topEdge("Apple"))
+        rule.waitUntil(10_000) { order().top.firstOrNull() == ItemRef.Folder(dinner) }
+        assertEquals(listOf(ItemRef.Folder(dinner), ItemRef.Food(id("Apple")), ItemRef.Food(id("Bread"))), order().top)
+        assertEquals(listOf(id("Cheese")), order().inFolders.getValue(dinner))
+    }
+
+    @Test fun draggingAFolderOverAFoodNeverGroups() {
+        seed(listOf("Apple", "Bread"), folder = "Dinner", inside = listOf("Bread"))
+        drag("Dinner", spot("Apple"))
+        rule.waitForIdle()
+        rule.onNodeWithText("New folder").assertDoesNotExist()
+        assertEquals(null, stored().single { it.name == "Apple" }.folderId)
+    }
+
+    @Test fun moveUpActionReorders() {
+        seed(listOf("Apple", "Bread", "Cheese"), shows = "Cheese")
+        rule.onNode(hasText("Cheese") and hasClickAction()).performCustomAccessibilityActionWithLabel("Move up")
+        rule.waitUntil(10_000) { order().top.getOrNull(1) == ItemRef.Food(id("Cheese")) }
+        assertEquals(listOf("Apple", "Cheese", "Bread").map { ItemRef.Food(id(it)) }, order().top)
+        rule.onNode(hasText("Apple") and hasClickAction()).performCustomAccessibilityActionWithLabel("Move down")
+        rule.waitUntil(10_000) { order().top.firstOrNull() == ItemRef.Food(id("Cheese")) }
+        assertEquals(listOf("Cheese", "Apple", "Bread").map { ItemRef.Food(id(it)) }, order().top)
     }
 
     @Test fun scrollPositionIsKept() {
