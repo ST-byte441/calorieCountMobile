@@ -334,8 +334,25 @@ class DayViewModelTest {
         val m = withContext(Dispatchers.Default) { withTimeout(10_000) { v.orderMessages.first() } }
         assertEquals("Sorted by calories", m.text)
         assertEquals(listOf("B", "C", "A"), v.await { it.names == listOf("B", "C", "A") }.names)
-        v.undoSort(m.before)
+        v.undoSort(m.before, m.date)
         assertEquals(listOf("A", "B", "C"), v.await { it.names == listOf("A", "B", "C") }.names)
+    }
+
+    @Test fun undoSortAfterChangingDayRestoresSortedDay() = runTest {
+        repo.addEntries(dec12, listOf(NewEntry("A", 100), NewEntry("B", 300)), EntrySource.MANUAL)
+        repo.addEntries(dec11, listOf(NewEntry("X", 100), NewEntry("Y", 300)), EntrySource.MANUAL)
+        val v = vm()
+        v.await { it.entries.size == 2 }
+        v.sort(app.caloriecount.domain.SortBy.CALORIES)
+        val m = withContext(Dispatchers.Default) { withTimeout(10_000) { v.orderMessages.first() } }
+        v.await { it.names == listOf("B", "A") }
+        v.previousDay()
+        v.await { it.date == dec11 && it.names == listOf("X", "Y") }
+        v.undoSort(m.before, m.date)
+        v.nextDay()
+        v.await { it.date == dec12 && it.names == listOf("A", "B") }
+        v.previousDay()
+        assertEquals(listOf("X", "Y"), v.await { it.date == dec11 && it.entries.size == 2 }.names)
     }
 
     @Test fun openFoldersSurviveANewViewModel() = runTest {

@@ -89,7 +89,7 @@ fun DayScreen(
     }
 
     LaunchedEffect(viewModel) {
-        viewModel.orderMessages.collect { m -> offerUndo(m.text) { viewModel.undoSort(m.before) } }
+        viewModel.orderMessages.collect { m -> offerUndo(m.text) { viewModel.undoSort(m.before, m.date) } }
     }
 
     val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->

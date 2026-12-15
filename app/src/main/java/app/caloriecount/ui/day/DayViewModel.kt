@@ -69,7 +69,7 @@ data class CalendarUiState(
 }
 
 /** A sort to offer Undo for; [before] is the order it replaced. */
-data class OrderMessage(val text: String, val before: DayOrder)
+data class OrderMessage(val text: String, val before: DayOrder, val date: LocalDate)
 
 /** A folder change to offer Undo for. */
 data class FolderMessage(val text: String, val change: FolderChange)
@@ -279,12 +279,11 @@ class DayViewModel(
         viewModelScope.launch {
             val before = order.current(date)
             order.apply(date, sortedOrder(items, by, tagRows))
-            _orderMessages.send(OrderMessage(text, before))
+            _orderMessages.send(OrderMessage(text, before, date))
         }
     }
 
-    fun undoSort(before: DayOrder) {
-        val date = state.value.date
+    fun undoSort(before: DayOrder, date: LocalDate) {
         viewModelScope.launch { order.apply(date, before) }
     }
 
