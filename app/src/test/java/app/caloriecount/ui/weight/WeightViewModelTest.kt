@@ -168,4 +168,68 @@ class WeightViewModelTest {
         vm.await { it.date == dec12 && it.logs.size == 1 }
         assertEquals(listOf(log), db.weightDao().all())
     }
+
+    @Test fun resumeOnNewDayMovesSelectionToNewToday() = runTest {
+        val vm = vm()
+        vm.await { it.date == dec15 && it.isToday }
+        todayDate = dec16
+        nowTime = LocalDateTime.of(2026, 12, 16, 7, 5)
+        vm.onResume()
+        val s = vm.await { it.date == dec16 }
+        assertTrue(s.isToday)
+        assertFalse(s.canGoForward)
+        assertEquals(dec16, s.today)
+        assertTrue(vm.addNow("182.4"))
+        val log = vm.await { it.date == dec16 && it.logs.size == 1 }.logs.single()
+        assertEquals(dec16, log.date)
+        assertEquals(425, log.minuteOfDay)
+    }
+
+    @Test fun resumeOnNewDayKeepsPastSelectionAndAllowsForward() = runTest {
+        val vm = vm()
+        vm.selectDate(dec12)
+        vm.await { it.date == dec12 }
+        todayDate = dec16
+        vm.onResume()
+        val s = vm.await { it.today == dec16 }
+        assertEquals(dec12, s.date)
+        assertTrue(s.canGoForward)
+        vm.selectDate(dec16)
+        assertTrue(vm.await { it.date == dec16 }.isToday)
+    }
+
+    @Test fun resumeOnSameDayChangesNothing() = runTest {
+        val vm = vm()
+        vm.selectDate(dec12)
+        vm.await { it.date == dec12 }
+        vm.onResume()
+        assertEquals(dec12, vm.state.value.date)
+    }
+
+    @Test fun editOfDeletedRowReportsFailure() = runTest {
+        val vm = vm()
+        vm.addNow("182")
+        val log = vm.await { it.logs.size == 1 }.logs.single()
+        db.weightDao().deleteById(log.id)
+        vm.await { it.logs.isEmpty() }
+        val failed = async(UnconfinedTestDispatcher(testScheduler)) { vm.editFailed.first() }
+        assertTrue(vm.editWeight(log, "180"))
+        withContext(Dispatchers.Default) { withTimeout(10_000) { failed.await() } }
+        assertTrue(db.weightDao().all().isEmpty())
+    }
+
+    @Test fun undoRightAfterDeleteKeepsTheWeighIn() = runTest {
+        val vm = vm()
+        vm.addUntimed("181.5", dec15)
+        val log = vm.await { it.logs.size == 1 }.logs.single()
+        repeat(20) {
+            vm.delete(log)
+            vm.undoDelete()
+            withContext(Dispatchers.Default) {
+                withTimeout(10_000) { while (db.weightDao().all() != listOf(log)) Thread.sleep(5) }
+                Thread.sleep(30)
+            }
+            assertEquals(listOf(log), db.weightDao().all())
+        }
+    }
 }

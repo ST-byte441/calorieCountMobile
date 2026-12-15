@@ -3,9 +3,12 @@ package app.caloriecount.ui.weight
 import android.content.Context
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -55,14 +59,16 @@ class WeightScreenTest {
 
     private val dec14 = LocalDate.of(2026, 12, 14)
     private val dec15 = LocalDate.of(2026, 12, 15)
-    private val now = LocalDateTime.of(2026, 12, 15, 6, 58)
+    private val dec16 = LocalDate.of(2026, 12, 16)
+    private var todayDate = dec15
+    private var now = LocalDateTime.of(2026, 12, 15, 6, 58)
 
     private lateinit var db: AppDatabase
     private lateinit var vm: WeightViewModel
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).build()
-        vm = WeightViewModel(WeightRepository(db), Today { dec15 }, LocalClock { now })
+        vm = WeightViewModel(WeightRepository(db), Today { todayDate }, LocalClock { now })
     }
 
     @After fun tearDown() {
@@ -96,7 +102,7 @@ class WeightScreenTest {
         await(hasText("Today · 6:58 am"))
         field().performTextInput("182.4")
         tap("Save weight")
-        await(hasText("✓ Saved 182.4 lb"))
+        await(hasContentDescription("Saved 182.4 lb"))
         awaitGone(hasText("New weigh-in"))
         rule.waitUntilExactlyOneExists(hasText("6:58 am"), 10_000)
         await(scale("Scale, 182.4 lb. Tap to log"))
@@ -182,7 +188,7 @@ class WeightScreenTest {
         save.performSemanticsAction(SemanticsActions.OnClick)
         save.performSemanticsAction(SemanticsActions.OnClick)
         rule.mainClock.autoAdvance = true
-        await(hasText("✓ Saved 182.4 lb"))
+        await(hasContentDescription("Saved 182.4 lb"))
         awaitGone(hasText("New weigh-in"))
         Thread.sleep(200)
         rule.waitForIdle()
@@ -208,5 +214,78 @@ class WeightScreenTest {
         rule.onNodeWithContentDescription("Next day").assertIsEnabled().performClick()
         await(hasText("Today, Tue, Dec 15"))
         rule.onNodeWithContentDescription("Next day").assertIsNotEnabled()
+    }
+
+    private fun pauseAndResume() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+    }
+
+    @Test fun resumeNextMorningLogsTimedOnNewDay() {
+        seed(dec15, 418, 182.8)
+        show()
+        await(hasText("Today, Tue, Dec 15"))
+        await(scale("Scale, 182.8 lb. Tap to log"))
+        todayDate = dec16
+        now = LocalDateTime.of(2026, 12, 16, 7, 5)
+        pauseAndResume()
+        await(hasText("Today, Wed, Dec 16"))
+        await(scale("Scale, no weigh-in. Tap to log"))
+        rule.onNodeWithContentDescription("Next day").assertIsNotEnabled()
+        tapScale()
+        await(hasText("Today · 7:05 am"))
+        field().performTextInput("182.4")
+        tap("Save weight")
+        awaitGone(hasText("New weigh-in"))
+        rule.waitUntil(10_000) { logs().size == 2 }
+        val log = logs().single { it.date == dec16 }
+        assertEquals(425, log.minuteOfDay)
+        assertEquals(182.4, log.weightLb, 0.0)
+    }
+
+    @Test fun savedPillIsAnnounced() {
+        show()
+        // One live region stays on screen, so a change to it is announced.
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
+        tapScale()
+        await(hasText("New weigh-in"))
+        field().performTextInput("182.4")
+        tap("Save weight")
+        await(hasContentDescription("Saved 182.4 lb"))
+        rule.onNode(hasContentDescription("Saved 182.4 lb"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Saved 182.4 lb")))
+    }
+
+    @Test fun sheetOpenPastMidnightShowsNewDay() {
+        now = LocalDateTime.of(2026, 12, 15, 23, 59)
+        show()
+        tapScale()
+        await(hasText("Today · 11:59 pm"))
+        todayDate = dec16
+        now = LocalDateTime.of(2026, 12, 16, 0, 1)
+        rule.mainClock.advanceTimeBy(61_000)
+        await(hasText("Today · 12:01 am"))
+        field().performTextInput("182.4")
+        tap("Save weight")
+        awaitGone(hasText("New weigh-in"))
+        rule.waitUntil(10_000) { logs().size == 1 }
+        val log = logs().single()
+        assertEquals(dec16, log.date)
+        assertEquals(1, log.minuteOfDay)
+    }
+
+    @Test fun editOfDeletedRowClosesSheet() {
+        val seeded = seed(dec15, 418, 182.8)
+        show()
+        await(hasText("182.8 lb") and hasClickAction())
+        row("182.8 lb").performClick()
+        await(hasText("Edit weigh-in"))
+        runBlocking(Dispatchers.IO) { db.weightDao().deleteById(seeded.id) }
+        field().performTextReplacement("181")
+        tap("Save changes")
+        awaitGone(hasText("Edit weigh-in"))
+        assertEquals(emptyList<WeightLog>(), logs())
     }
 }

@@ -84,9 +84,12 @@ fun WeighInSheet(
         }
     }
 
-    // The icon and the line under the title describe the weigh-in this sheet saves or changes.
+    // The icon and the line under the title describe the weigh-in this sheet saves or changes. A new weigh-in
+    // today goes on the clock's date, which may have moved past midnight since the sheet opened.
     val shown = when (mode) {
-        is SheetMode.New -> WeightLog(0, mode.date, if (mode.isToday) clock.hour * 60 + clock.minute else null, 0.0)
+        is SheetMode.New ->
+            if (mode.isToday) WeightLog(0, clock.toLocalDate(), clock.hour * 60 + clock.minute, 0.0)
+            else WeightLog(0, mode.date, null, 0.0)
         is SheetMode.Edit -> mode.log
     }
     val day = if (shown.date == today) "Today" else formatDayHeader(shown.date, today)

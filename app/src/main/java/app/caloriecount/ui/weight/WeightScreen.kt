@@ -37,12 +37,14 @@ import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +58,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.caloriecount.R
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.ui.common.ArrowButton
@@ -76,12 +82,15 @@ import java.time.ZoneOffset
 @Composable
 fun WeightScreen(vm: WeightViewModel) {
     val ui by vm.state.collectAsState()
-    val today = vm.now().toLocalDate()
+    // One source for "today": the header, the scale tap and the date picker all go by the view model's day.
+    val today = ui.today
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
 
     var sheet by remember { mutableStateOf<SheetMode?>(null) }
+    // Counts each opening, so a new sheet never keeps an earlier one's state, even for an equal mode.
+    var sheetOpenings by remember { mutableIntStateOf(0) }
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     var showPicker by remember { mutableStateOf(false) }
 
@@ -92,9 +101,22 @@ fun WeightScreen(vm: WeightViewModel) {
     var pillShown by remember { mutableStateOf(false) }
     var pillWeight by remember { mutableDoubleStateOf(0.0) }
 
+    fun openSheet(mode: SheetMode) {
+        sheetOpenings++
+        sheet = mode
+    }
+
     fun closeSheet() {
         val closing = sheet ?: return
-        scope.launch { sheetState.hide() }.invokeOnCompletion { if (sheet == closing) sheet = null }
+        scope.launch { sheetState.hide() }.invokeOnCompletion { if (sheet === closing) sheet = null }
+    }
+
+    // The tab keeps its view model in the background, so coming back on a new day moves "today" on.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.onResume() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     fun delete(log: WeightLog) {
@@ -117,6 +139,10 @@ fun WeightScreen(vm: WeightViewModel) {
             pillShown = true
             savedCount++
         }
+    }
+    LaunchedEffect(vm) {
+        // The weigh-in was deleted while its sheet was open: nothing to save, so just close.
+        vm.editFailed.collect { closeSheet() }
     }
     LaunchedEffect(savedCount) {
         if (savedCount == 0) return@LaunchedEffect
@@ -145,11 +171,8 @@ fun WeightScreen(vm: WeightViewModel) {
                 item {
                     Scale(
                         ui.shown, flash,
-                        onClick = {
-                            val date = ui.date
-                            // From the clock, so a screen left open past midnight still logs a past day untimed.
-                            sheet = SheetMode.New(date, isToday = date >= vm.now().toLocalDate())
-                        },
+                        // The same "today" as the header: a day shown as today logs with the clock's date and time.
+                        onClick = { openSheet(SheetMode.New(ui.date, isToday = ui.isToday)) },
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -165,49 +188,61 @@ fun WeightScreen(vm: WeightViewModel) {
                     WeighInRow(
                         log,
                         highlighted = log.id == highlightId,
-                        onEdit = { sheet = SheetMode.Edit(log) },
+                        onEdit = { openSheet(SheetMode.Edit(log)) },
                         onDelete = { delete(log) },
                     )
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = pillShown,
-            enter = fadeIn() + scaleIn(initialScale = 0.8f),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp),
+        // Always composed, so screen readers announce the change; they hear "Saved 182.4 lb", without the tick.
+        val announcement = if (pillShown) "Saved ${formatWeight(pillWeight)}" else ""
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 80.dp)
+                .clearAndSetSemantics {
+                    liveRegion = LiveRegionMode.Polite
+                    if (announcement.isNotEmpty()) contentDescription = announcement
+                },
         ) {
-            Text(
-                "✓ Saved ${formatWeight(pillWeight)}",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .background(SavedGreen, RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            AnimatedVisibility(
+                visible = pillShown,
+                enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                exit = fadeOut(),
+            ) {
+                Text(
+                    "✓ Saved ${formatWeight(pillWeight)}",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .background(SavedGreen, RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
     sheet?.let { mode ->
-        WeighInSheet(
-            mode = mode,
-            sheetState = sheetState,
-            now = vm::now,
-            onSave = { input ->
-                when (mode) {
-                    is SheetMode.Edit -> vm.editWeight(mode.log, input)
-                    is SheetMode.New -> if (mode.isToday) vm.addNow(input) else vm.addUntimed(input, mode.date)
-                }
-            },
-            onDelete = {
-                if (mode is SheetMode.Edit) delete(mode.log)
-                closeSheet()
-            },
-            onDismiss = { sheet = null },
-        )
+        key(sheetOpenings) {
+            WeighInSheet(
+                mode = mode,
+                sheetState = sheetState,
+                now = vm::now,
+                onSave = { input ->
+                    when (mode) {
+                        is SheetMode.Edit -> vm.editWeight(mode.log, input)
+                        is SheetMode.New -> if (mode.isToday) vm.addNow(input) else vm.addUntimed(input, mode.date)
+                    }
+                },
+                onDelete = {
+                    if (mode is SheetMode.Edit) delete(mode.log)
+                    closeSheet()
+                },
+                onDismiss = { sheet = null },
+            )
+        }
     }
 
     if (showPicker) {
@@ -231,6 +266,9 @@ fun WeightScreen(vm: WeightViewModel) {
         ) { DatePicker(state) }
     }
 }
+
+/** A light, solid green behind a just-saved row; it fades out. */
+private val SavedRowTint = Color(0xFFD7F0DE)
 
 @Composable
 private fun DateRow(
@@ -263,13 +301,14 @@ private fun WeighInRow(log: WeightLog, highlighted: Boolean, onEdit: () -> Unit,
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
     val glow by animateColorAsState(
-        if (highlighted) SavedGreen.copy(alpha = 0.18f) else Color.Transparent, label = "savedRow",
+        if (highlighted) SavedRowTint else SavedRowTint.copy(alpha = 0f), label = "savedRow",
     )
-    SwipeToDismissBox(state, backgroundContent = {}, onDismiss = { onDelete() }) {
+    SwipeToDismissBox(
+        state, backgroundContent = {}, onDismiss = { onDelete() }, modifier = Modifier.widthIn(max = 480.dp),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .widthIn(max = 480.dp)
                 .background(MaterialTheme.colorScheme.surface)
                 .background(glow, RoundedCornerShape(8.dp))
                 .clickable(onClickLabel = "Edit", onClick = onEdit)
