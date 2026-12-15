@@ -137,4 +137,44 @@ class AnthropicCalorieEstimatorTest {
         server.shutdown()
         assertEquals(EstimateResult.Failure(EstimateError.NETWORK), run(e))
     }
+
+    private fun runWithTags(tags: List<String>) = runBlocking { estimator().estimate("latte", tags) }
+
+    private fun firstItem(body: String) = Json.parseToJsonElement(body).jsonObject["output_config"]!!.jsonObject["format"]!!
+        .jsonObject["schema"]!!.jsonObject["properties"]!!.jsonObject["items"]!!.jsonObject["items"]!!.jsonObject
+
+    @Test fun requestListsTagsInSchemaAndPrompt() {
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1,"tag":""}]}"""))
+        runWithTags(listOf("Drink", "Coffee"))
+        val body = server.takeRequest().body.readUtf8()
+        val item = firstItem(body)
+        assertTrue(item["required"]!!.jsonArray.map { it.jsonPrimitive.content }.contains("tag"))
+        val tag = item["properties"]!!.jsonObject["tag"]!!.jsonObject
+        assertEquals(listOf("Drink", "Coffee", ""), tag["enum"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val system = Json.parseToJsonElement(body).jsonObject["system"].toString()
+        assertTrue(system.contains("Also give each item a tag from this list, or \\\"\\\" if none fits: Drink, Coffee."))
+    }
+
+    @Test fun tagMatchedIgnoringCase() {
+        server.enqueue(reply("""{"items":[{"name":"Latte","calories":190,"per":1,"amount":1,"tag":"drink"}]}"""))
+        val r = runWithTags(listOf("Drink", "Coffee")) as EstimateResult.Success
+        assertEquals("Drink", r.items.single().tag)
+    }
+
+    @Test fun unknownTagIsNull() {
+        server.enqueue(
+            reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1,"tag":"Dessert"},{"name":"B","calories":1,"per":1,"amount":1,"tag":""}]}"""),
+        )
+        val r = runWithTags(listOf("Drink")) as EstimateResult.Success
+        assertEquals(listOf<String?>(null, null), r.items.map { it.tag })
+    }
+
+    @Test fun noTagsMeansNoTagField() {
+        server.enqueue(reply("""{"items":[{"name":"A","calories":1,"per":1,"amount":1}]}"""))
+        run()
+        val body = server.takeRequest().body.readUtf8()
+        val item = firstItem(body)
+        assertEquals(setOf("name", "calories", "per", "amount"), item["properties"]!!.jsonObject.keys)
+        assertTrue(!body.contains("Also give each item a tag"))
+    }
 }

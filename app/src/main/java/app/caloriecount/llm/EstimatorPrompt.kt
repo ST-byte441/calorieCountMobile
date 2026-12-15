@@ -15,4 +15,7 @@ object EstimatorPrompt {
         "a metric amount, keep their wording. If the amount is vague or missing, assume a typical US portion. " +
         "Give calories as a whole number. Always return your best estimate; never refuse and never ask a " +
         "question."
+
+    fun tagLine(tags: List<String>): String =
+        "Also give each item a tag from this list, or \"\" if none fits: ${tags.joinToString(", ")}."
 }

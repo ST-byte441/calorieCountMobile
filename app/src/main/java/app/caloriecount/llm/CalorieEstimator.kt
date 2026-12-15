@@ -2,7 +2,7 @@ package app.caloriecount.llm
 
 import app.caloriecount.domain.Serving
 
-data class EstimatedItem(val name: String, val serving: Serving) {
+data class EstimatedItem(val name: String, val serving: Serving, val tag: String? = null) {
     constructor(name: String, calories: Int) : this(name, Serving(calories))
 }
 
@@ -14,5 +14,5 @@ sealed interface EstimateResult {
 }
 
 interface CalorieEstimator {
-    suspend fun estimate(description: String): EstimateResult
+    suspend fun estimate(description: String, tags: List<String> = emptyList()): EstimateResult
 }

@@ -41,7 +41,8 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 private class FakeEstimator(var result: EstimateResult) : CalorieEstimator {
-    override suspend fun estimate(description: String) = result
+    var lastTags: List<String>? = null
+    override suspend fun estimate(description: String, tags: List<String>): EstimateResult { lastTags = tags; return result }
 }
 
 private class CountingSuggestions(db: AppDatabase, today: Today) : SuggestionRepository(db, today) {
@@ -413,5 +414,20 @@ class AddFoodViewModelTest {
         v.estimate()
         val items = (settle(v) { it.mode is AddFoodMode.Review }.mode as AddFoodMode.Review).items
         assertEquals(listOf<Long?>(drink, null), items.map { it.tagId })
+    }
+
+    @Test fun rememberedTagBeatsAiGuess() = runTest {
+        val (drink, coffee) = seedTagged()
+        val est = FakeEstimator(
+            EstimateResult.Success(
+                listOf(EstimatedItem("Latte", Serving(190), "Coffee"), EstimatedItem("Espresso", Serving(5), "coffee"), EstimatedItem("Toast", Serving(80), "Dessert")),
+            ),
+        )
+        val v = vm(est)
+        v.onTextChange("latte espresso toast")
+        v.estimate()
+        val items = (settle(v) { it.mode is AddFoodMode.Review }.mode as AddFoodMode.Review).items
+        assertEquals(listOf<Long?>(drink, coffee, null), items.map { it.tagId })
+        assertEquals(listOf("Drink", "Coffee"), est.lastTags)
     }
 }

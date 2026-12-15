@@ -35,7 +35,7 @@ class AnthropicCalorieEstimator(
     private data class Reply(val items: List<Item>)
 
     @Serializable
-    private data class Item(val name: String, val calories: Int, val per: Double, val amount: Double)
+    private data class Item(val name: String, val calories: Int, val per: Double, val amount: Double, val tag: String? = null)
 
     private val json = Json { ignoreUnknownKeys = true }
     private var cached: Pair<String, AnthropicClient>? = null
@@ -53,7 +53,7 @@ class AnthropicCalorieEstimator(
         return client
     }
 
-    override suspend fun estimate(description: String): EstimateResult {
+    override suspend fun estimate(description: String, tags: List<String>): EstimateResult {
         val key = apiKey()?.takeIf { it.isNotBlank() }
             ?: return EstimateResult.Failure(EstimateError.NO_KEY)
         return withContext(io) {
@@ -61,12 +61,12 @@ class AnthropicCalorieEstimator(
                 val params = MessageCreateParams.builder()
                     .model(LlmConfig.MODEL)
                     .maxTokens(LlmConfig.MAX_TOKENS)
-                    .system(EstimatorPrompt.SYSTEM)
+                    .system(if (tags.isEmpty()) EstimatorPrompt.SYSTEM else EstimatorPrompt.SYSTEM + " " + EstimatorPrompt.tagLine(tags))
                     .addUserMessage(description)
                     .outputConfig(
                         OutputConfig.builder()
                             .effort(OutputConfig.Effort.LOW)
-                            .format(JsonOutputFormat.builder().schema(schema()).build())
+                            .format(JsonOutputFormat.builder().schema(schema(tags)).build())
                             .build(),
                     )
                     .build()
@@ -76,7 +76,7 @@ class AnthropicCalorieEstimator(
                 }
                 val text = message.content().firstNotNullOfOrNull { it.text().orElse(null) }?.text()
                     ?: return@withContext bad()
-                parse(text)
+                parse(text, tags)
             } catch (e: UnauthorizedException) {
                 EstimateResult.Failure(EstimateError.AUTH)
             } catch (e: PermissionDeniedException) {
@@ -95,14 +95,14 @@ class AnthropicCalorieEstimator(
 
     private fun bad() = EstimateResult.Failure(EstimateError.BAD_RESPONSE)
 
-    private fun parse(text: String): EstimateResult {
+    private fun parse(text: String, tags: List<String>): EstimateResult {
         val reply = try {
             json.decodeFromString<Reply>(text)
         } catch (e: Exception) {
             return bad()
         }
         val items = reply.items
-            .map { EstimatedItem(it.name.trim(), serving(it)) }
+            .map { EstimatedItem(it.name.trim(), serving(it), tags.firstOrNull { t -> t.equals(it.tag?.trim(), ignoreCase = true) }) }
             .filter { it.name.isNotBlank() }
         return if (items.isEmpty()) bad() else EstimateResult.Success(items)
     }
@@ -116,16 +116,18 @@ class AnthropicCalorieEstimator(
         return if (usable) Serving(calories, per, amount) else Serving(calories)
     }
 
-    private fun schema(): JsonOutputFormat.Schema {
+    private fun schema(tags: List<String>): JsonOutputFormat.Schema {
+        val fields = mutableMapOf<String, Any>(
+            "name" to mapOf("type" to "string"),
+            "calories" to mapOf("type" to "integer"),
+            "per" to mapOf("type" to "number"),
+            "amount" to mapOf("type" to "number"),
+        )
+        if (tags.isNotEmpty()) fields["tag"] = mapOf("type" to "string", "enum" to tags + "")
         val item = mapOf(
             "type" to "object",
-            "properties" to mapOf(
-                "name" to mapOf("type" to "string"),
-                "calories" to mapOf("type" to "integer"),
-                "per" to mapOf("type" to "number"),
-                "amount" to mapOf("type" to "number"),
-            ),
-            "required" to listOf("name", "calories", "per", "amount"),
+            "properties" to fields,
+            "required" to fields.keys.toList(),
             "additionalProperties" to false,
         )
         val root = mapOf(

@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -161,9 +162,10 @@ class AddFoodViewModel(
         if (st.mode != AddFoodMode.Input || st.text.isBlank()) return
         update { it.copy(mode = AddFoodMode.Estimating, error = null) }
         estimateJob = viewModelScope.launch {
-            when (val r = estimator.estimate(st.text.trim())) {
+            val tags = tagRepo.observeAll().first()
+            when (val r = estimator.estimate(st.text.trim(), tags.map { it.name })) {
                 is EstimateResult.Success -> {
-                    val items = r.items.map { i -> reviewItem(i) }
+                    val items = r.items.map { i -> reviewItem(i, tags) }
                     update { it.copy(mode = AddFoodMode.Review(items)) }
                 }
                 is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error), showManual = true) }
@@ -171,9 +173,10 @@ class AddFoodViewModel(
         }
     }
 
-    private suspend fun reviewItem(i: EstimatedItem): ReviewItem {
+    private suspend fun reviewItem(i: EstimatedItem, tags: List<FoodTag>): ReviewItem {
         val (calories, per, amount) = servingTexts(i.serving)
-        return ReviewItem(i.name, calories, per, amount, days.rememberedTag(i.name))
+        val guess = i.tag?.let { name -> tags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id }
+        return ReviewItem(i.name, calories, per, amount, days.rememberedTag(i.name) ?: guess)
     }
 
     fun editItem(index: Int, item: ReviewItem) = updateReview { list ->
