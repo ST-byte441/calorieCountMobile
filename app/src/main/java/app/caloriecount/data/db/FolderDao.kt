@@ -17,6 +17,7 @@ interface FolderDao {
 
     @Insert suspend fun insert(folder: FoodFolder): Long
     @Update suspend fun update(folder: FoodFolder)
+    @Update suspend fun updateAll(folders: List<FoodFolder>)
 
     /** Removes folders that no food points to. */
     @Query("DELETE FROM food_folder WHERE id NOT IN (SELECT folderId FROM food_entry WHERE folderId IS NOT NULL)")
