@@ -69,6 +69,22 @@ class BackupRepositoryTest {
         assertEquals(expected, db2.weightDao().all().map { it.copy(id = 0) })
     }
 
+    @Test fun exportUsesAsciiDigitsInNonAsciiLocale() = runTest {
+        val saved = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR-u-nu-arabext"))
+            val db1 = newDb()
+            db1.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 3), minuteOfDay = 418, weightLb = 180.0))
+            val text = BackupCodec.encode(BackupRepository(db1, newSettings("fa1")).snapshot(now))
+            assertTrue(text.contains("\"06:58\""))
+            val db2 = newDb()
+            BackupRepository(db2, newSettings("fa2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+            assertEquals(listOf(418), db2.weightDao().all().map { it.minuteOfDay })
+        } finally {
+            java.util.Locale.setDefault(saved)
+        }
+    }
+
     @Test fun restoresVersion4FileUntimed() = runTest {
         val text = """{"formatVersion": 4, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [],
             "fastDays": [], "weights": [{"date": "2026-12-01", "weightLb": 180.5}, {"date": "2026-12-02", "weightLb": 180.0}],

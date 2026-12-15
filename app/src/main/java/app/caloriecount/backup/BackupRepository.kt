@@ -16,6 +16,7 @@ import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class ImportPreview(
     val foodEntries: Int,
@@ -43,7 +44,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                     )
                 },
                 fastDays = db.fastDayDao().all().map { it.date.toString() },
-                weights = db.weightDao().all().map { WeightDto(it.date.toString(), it.weightLb, it.minuteOfDay?.let { m -> "%02d:%02d".format(m / 60, m % 60) }) },
+                weights = db.weightDao().all().map { WeightDto(it.date.toString(), it.weightLb, it.minuteOfDay?.let(::minuteToTime)) },
                 goals = db.goalDao().all().map { GoalDto(it.effectiveFrom.toString(), it.calories) },
                 hiddenSuggestions = db.suggestionDao().allHidden().map { it.normalizedName },
                 settings = SettingsDto(s.goalWeightLb, s.autoBackupEnabled),
@@ -108,7 +109,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.folderDao().insertAll(folders)
             db.foodDao().insertAll(foods)
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })
-            db.weightDao().insertAll(file.weights.map { WeightLog(id = 0, date = LocalDate.parse(it.date), minuteOfDay = it.time?.let { t -> java.time.LocalTime.parse(t).let { lt -> lt.hour * 60 + lt.minute } }, weightLb = it.weightLb) })
+            db.weightDao().insertAll(file.weights.map { WeightLog(id = 0, date = LocalDate.parse(it.date), minuteOfDay = it.time?.let(::timeToMinute), weightLb = it.weightLb) })
             db.goalDao().insertAll(file.goals.map { CalorieGoal(LocalDate.parse(it.effectiveFrom), it.calories) })
             db.suggestionDao().insertAllHidden(file.hiddenSuggestions.map { HiddenSuggestion(it) })
         }
@@ -122,3 +123,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         }
     }
 }
+
+/** "HH:mm" with ASCII digits whatever the device locale (LocalTime.toString is locale-independent). */
+internal fun minuteToTime(minuteOfDay: Int): String = LocalTime.ofSecondOfDay(minuteOfDay * 60L).toString()
+
+internal fun timeToMinute(time: String): Int = LocalTime.parse(time).let { it.hour * 60 + it.minute }
