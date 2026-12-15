@@ -19,7 +19,7 @@ fun periodStats(days: List<DaySummary>, weightsInPeriod: List<WeightLog>): Perio
     val counted = logged.size + fast
     // Half-up integer rounding of total / counted.
     val average = if (counted == 0) null else ((2L * total + counted) / (2L * counted)).toInt()
-    val sorted = weightsInPeriod.sortedBy { it.date }
+    val sorted = firstOfEachDay(weightsInPeriod)
     val change = if (sorted.size < 2) null
     else ((sorted.last().weightLb - sorted.first().weightLb) * 10).roundToLong() / 10.0
     return PeriodStats(

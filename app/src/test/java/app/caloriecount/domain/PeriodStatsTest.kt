@@ -26,6 +26,20 @@ class PeriodStatsTest {
         assertEquals(PeriodStats(5500, 1375, 1, 1, 1, -0.6), stats)
     }
 
+    @Test fun changeUsesFirstOfEachDay() {
+        val days = buildDaySummaries(week, emptyList(), emptySet(), goals, today)
+        val stats = periodStats(
+            days,
+            listOf(
+                WeightLog(id = 2, date = d(1), minuteOfDay = 20 * 60, weightLb = 183.0),
+                WeightLog(id = 1, date = d(1), minuteOfDay = 6 * 60, weightLb = 180.0),
+                WeightLog(id = 4, date = d(7), minuteOfDay = null, weightLb = 181.0),
+                WeightLog(id = 3, date = d(7), minuteOfDay = 7 * 60, weightLb = 179.0),
+            ),
+        )
+        assertEquals(1.0, stats.weightChangeLb!!, 0.0001)
+    }
+
     @Test fun futureAndTodayAreNotMissing() {
         val stats = periodStats(buildDaySummaries(week, emptyList(), emptySet(), goals, today), emptyList())
         assertEquals(5, stats.missingDays)

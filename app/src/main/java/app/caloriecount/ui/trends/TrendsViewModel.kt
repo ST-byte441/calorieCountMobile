@@ -7,6 +7,7 @@ import app.caloriecount.data.WeightRepository
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.TrendRange
+import app.caloriecount.domain.firstOfEachDay
 import app.caloriecount.domain.periodContaining
 import app.caloriecount.domain.periodStats
 import app.caloriecount.domain.shift
@@ -47,7 +48,7 @@ class TrendsViewModel(
                 period = sel.period,
                 label = periodLabel(sel.range, sel.period),
                 bars = calorieBars(summaries),
-                weights = ws.sortedBy { it.date },
+                weights = firstOfEachDay(ws),
                 goalWeightLb = s.goalWeightLb,
                 summary = summaryText(periodStats(summaries, ws)),
                 canGoForward = sel.period.end.isBefore(today.date()),

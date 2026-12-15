@@ -86,4 +86,14 @@ class TrendsViewModelTest {
         assertEquals("December 2026", m.label)
         assertFalse(m.canGoForward)
     }
+
+    @Test fun chartHasOnePointPerDay() = runTest {
+        val repo = WeightRepository(db)
+        repo.add(LocalDate.of(2026, 12, 8), 20 * 60, 183.0)
+        repo.add(LocalDate.of(2026, 12, 8), 6 * 60, 180.0)
+        repo.add(LocalDate.of(2026, 12, 10), null, 181.0)
+        val s = vm().await { it.weights.size == 2 }
+        assertEquals(listOf(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), s.weights.map { it.date })
+        assertEquals(180.0, s.weights[0].weightLb, 0.0001)
+    }
 }
