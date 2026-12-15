@@ -43,6 +43,9 @@ interface FoodDao {
 
     @Delete suspend fun delete(entry: FoodEntry)
 
+    @Query("SELECT * FROM food_entry WHERE lower(trim(name)) = :normalized")
+    suspend fun withNormalizedName(normalized: String): List<FoodEntry>
+
     @Query("SELECT * FROM food_entry ORDER BY id")
     suspend fun all(): List<FoodEntry>
 

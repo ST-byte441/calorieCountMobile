@@ -59,7 +59,7 @@ class FolderRepository(private val db: AppDatabase, private val clock: () -> Ins
         val ref = ItemRef.Food(entry.id)
         val without = before.inFolders.mapValues { (_, v) -> v.filter { it != entry.id } }
         val order = if (folderId != null) {
-            DayOrder(before.top, without + (folderId to without.getValue(folderId) + entry.id))
+            DayOrder(before.top, without + (folderId to without[folderId].orEmpty() + entry.id))
         } else {
             val old = entry.folderId?.let { ItemRef.Folder(it) }
             DayOrder(if (old != null && old in before.top) before.top.flatMap { if (it == old) listOf(it, ref) else listOf(it) } else before.top + ref, without)

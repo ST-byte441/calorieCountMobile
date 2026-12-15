@@ -194,10 +194,11 @@ class DayRepository(
     /** The tag of the newest food with this name, or null if it had none or the tag is gone. */
     suspend fun rememberedTag(name: String): Long? {
         val wanted = normalizeName(name)
+        if (wanted.isEmpty()) return null
         val fts = toFtsQuery(name)
-        val candidates = if (fts == null) foodDao.all() else suggestionDao.matchingEntries(fts)
+        val candidates = if (fts == null) foodDao.withNormalizedName(wanted) else suggestionDao.matchingEntries(fts)
         val newest = candidates.filter { normalizeName(it.name) == wanted }
-            .maxWithOrNull(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
+            .maxWithOrNull(compareBy<FoodEntry>({ it.date }, { it.createdAt }, { it.id }))
         return newest?.tagId?.takeIf { tagDao.byId(it) != null }
     }
 
@@ -225,7 +226,8 @@ class DayRepository(
         db.withTransaction {
             fastDao.delete(entry.date)
             val folderId = entry.folderId?.let { folderDao.byId(it)?.id ?: folder?.let { f -> folderDao.insert(f) } }
-            foodDao.insertAll(listOf(entry.copy(folderId = folderId)))
+            val tag = entry.tagId?.takeIf { tagDao.byId(it) != null }
+            foodDao.insertAll(listOf(entry.copy(folderId = folderId, tagId = tag)))
         }
     }
 

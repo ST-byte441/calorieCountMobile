@@ -97,11 +97,16 @@ class DropRulesTest {
     }
 
     @Test fun addRowPutsAFoodAtTheEndAndAFolderAfter() {
-        for (zone in Zone.entries) {
+        for (zone in listOf(Zone.TOP, Zone.MIDDLE)) {
             assertEquals(ins(loose, 11, 1), dropAction(F(loose), DropTarget.OnAddRow(11, zone), items))
             assertEquals(ins(inA, 10, 1), dropAction(F(inA), DropTarget.OnAddRow(10, zone), items))
-            assertEquals(insF(10, 3), dropAction(folderA, DropTarget.OnAddRow(11, zone), items))
         }
+        for (zone in Zone.entries) assertEquals(insF(10, 3), dropAction(folderA, DropTarget.OnAddRow(11, zone), items))
+    }
+
+    @Test fun addRowBottomPutsAFoodAfterTheFolder() {
+        assertEquals(ins(loose, null, 1), dropAction(F(loose), DropTarget.OnAddRow(10, Zone.BOTTOM), items))
+        assertEquals(ins(inA, null, 2), dropAction(F(inA), DropTarget.OnAddRow(10, Zone.BOTTOM), items))
     }
 
     @Test fun removeAreaDoesNothingForAFolder() {

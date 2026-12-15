@@ -181,6 +181,13 @@ class FolderRepositoryTest {
         assertEquals("F[A B C]", list())
     }
 
+    @Test fun moveIntoFolderWithoutFoodsDoesNotThrow() = runTest {
+        val a = food("A")
+        val id = db.folderDao().insert(FoodFolder(date = dec12, name = "Empty", createdAt = java.time.Instant.EPOCH))
+        folders.move(a.id, id)
+        assertEquals(id, db.foodDao().byId(a.id)!!.folderId)
+    }
+
     @Test fun takeOutLandsAfterFolder() = runTest {
         val x = food("X"); val a = food("A"); val b = food("B"); val y = food("Y")
         val f = folder("F", a, b)

@@ -88,7 +88,8 @@ fun dropAction(dragged: DragItem, target: DropTarget?, items: List<DayItem>): Dr
             }
         }
         is DropTarget.OnAddRow ->
-            if (draggedFood != null) end(target.folderId) else at(null, ItemRef.Folder(target.folderId), 1)
+            if (draggedFood != null && target.zone != Zone.BOTTOM) end(target.folderId)
+            else at(null, ItemRef.Folder(target.folderId), 1)
     }
 }
 

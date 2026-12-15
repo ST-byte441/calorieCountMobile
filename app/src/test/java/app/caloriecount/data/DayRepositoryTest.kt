@@ -410,6 +410,53 @@ class DayRepositoryTest {
         assertNull(db.foodDao().byId(e.id)!!.tagId)
     }
 
+    @Test fun editWithDeletedTagStoresNull() = runTest {
+        val r = repo()
+        val a = tag("A")
+        val e = r.addEntries(dec12, listOf(NewEntry("Latte", Serving(190), a)), EntrySource.MANUAL).single()
+        db.foodDao().clearTag(a)
+        db.tagDao().delete(db.tagDao().byId(a)!!)
+        r.editEntry(e.id, "Latte", Serving(190), a)
+        assertNull(db.foodDao().byId(e.id)!!.tagId)
+    }
+
+    @Test fun rememberedTagBlankNameIsNull() = runTest {
+        val r = repo()
+        val a = tag("A")
+        r.addEntries(dec10, listOf(NewEntry("X", Serving(10), a)), EntrySource.MANUAL)
+        assertNull(r.rememberedTag(""))
+        assertNull(r.rememberedTag("   "))
+    }
+
+    @Test fun rememberedTagSymbolOnlyName() = runTest {
+        val r = repo()
+        val a = tag("A")
+        r.addEntries(dec10, listOf(NewEntry("--", Serving(10), a)), EntrySource.MANUAL)
+        assertEquals(a, r.rememberedTag("--"))
+    }
+
+    @Test fun rememberedTagTieBreaksOnHighestId() = runTest {
+        val r = repo()
+        val a = tag("A")
+        val b = tag("B")
+        val at = java.time.Instant.parse("2026-12-10T12:00:00Z")
+        db.foodDao().insertAll(listOf(
+            FoodEntry(id = 1, date = dec10, name = "Latte", calories = 1, source = EntrySource.MANUAL, createdAt = at, tagId = a),
+            FoodEntry(id = 2, date = dec10, name = "Latte", calories = 1, source = EntrySource.MANUAL, createdAt = at, tagId = b),
+        ))
+        assertEquals(b, r.rememberedTag("Latte"))
+    }
+
+    @Test fun restoreDropsDeletedTag() = runTest {
+        val r = repo()
+        val a = tag("A")
+        val e = r.addEntries(dec12, listOf(NewEntry("Latte", Serving(190), a)), EntrySource.MANUAL).single()
+        r.deleteEntry(e)
+        db.tagDao().delete(db.tagDao().byId(a)!!)
+        r.restoreEntry(e)
+        assertNull(db.foodDao().byId(e.id)!!.tagId)
+    }
+
     @Test fun editAndSuggestionCarryTag() = runTest {
         val r = repo()
         val a = tag("A")
