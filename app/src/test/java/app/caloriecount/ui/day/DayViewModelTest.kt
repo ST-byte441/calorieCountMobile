@@ -70,7 +70,7 @@ class DayViewModelTest {
     private val openFolders = MutableStateFlow<Set<Long>>(emptySet())
 
     private fun vm(date: LocalDate = dec12) =
-        DayViewModel(repo, FolderRepository(db), OrderRepository(db), today, date, openFolders).also { created += it }
+        DayViewModel(repo, FolderRepository(db), OrderRepository(db), today, date, openFolders, db.tagDao().observeAll()).also { created += it }
 
     private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }
@@ -324,6 +324,18 @@ class DayViewModelTest {
         v.move(ItemRef.Food(a.id), InsertPoint(null, 0))
         assertEquals("Removed from Dinner", v.message().text)
         assertEquals(listOf("A", "Dinner[B]", "C"), v.await { it.folder?.total == 2 }.names)
+    }
+
+    @Test fun sortAppliesOrderAndUndoRestores() = runTest {
+        repo.addEntries(dec12, listOf(NewEntry("A", 100), NewEntry("B", 300), NewEntry("C", 200)), EntrySource.MANUAL)
+        val v = vm()
+        v.await { it.entries.size == 3 }
+        v.sort(app.caloriecount.domain.SortBy.CALORIES)
+        val m = withContext(Dispatchers.Default) { withTimeout(10_000) { v.orderMessages.first() } }
+        assertEquals("Sorted by calories", m.text)
+        assertEquals(listOf("B", "C", "A"), v.await { it.names == listOf("B", "C", "A") }.names)
+        v.undoSort(m.before)
+        assertEquals(listOf("A", "B", "C"), v.await { it.names == listOf("A", "B", "C") }.names)
     }
 
     @Test fun openFoldersSurviveANewViewModel() = runTest {

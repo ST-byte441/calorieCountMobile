@@ -3,6 +3,8 @@ package app.caloriecount.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -184,5 +186,20 @@ class FolderUiTest {
         tap("Cancel")
         rule.onNodeWithText("Ribeye").assertIsDisplayed()
         rule.onNodeWithText("Folder created").assertDoesNotExist()
+    }
+
+    @Test fun sortMenuSortsByCalories() {
+        seed("Coffee" to 5, "Ribeye" to 850, "Salad" to 200)
+        await("Ribeye")
+        tap("Sort")
+        tap("Calories")
+        await("Sorted by calories")
+        val y = { t: String -> rule.onNodeWithText(t).fetchSemanticsNode().positionInRoot.y }
+        assert(y("Ribeye") < y("Salad") && y("Salad") < y("Coffee"))
+    }
+
+    @Test fun sortButtonHiddenWhenEmpty() {
+        await("Nothing logged yet")
+        rule.onAllNodes(hasText("Sort")).assertCountEquals(0)
     }
 }

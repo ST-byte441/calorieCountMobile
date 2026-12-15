@@ -11,7 +11,11 @@ import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
+import app.caloriecount.data.db.FoodTag
 import app.caloriecount.domain.DayItem
+import app.caloriecount.domain.DayOrder
+import app.caloriecount.domain.SortBy
+import app.caloriecount.domain.sortedOrder
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.InsertPoint
 import app.caloriecount.domain.ItemRef
@@ -52,6 +56,7 @@ data class DayUiState(
     val confirmAddOnFastDay: Boolean,
     val canGoNext: Boolean,
     val today: LocalDate,
+    val tags: List<FoodTag> = emptyList(),
 )
 
 data class CalendarUiState(
@@ -62,6 +67,9 @@ data class CalendarUiState(
 ) {
     val canGoNext: Boolean get() = month < YearMonth.from(today)
 }
+
+/** A sort to offer Undo for; [before] is the order it replaced. */
+data class OrderMessage(val text: String, val before: DayOrder)
 
 /** A folder change to offer Undo for. */
 data class FolderMessage(val text: String, val change: FolderChange)
@@ -75,11 +83,17 @@ class DayViewModel(
     initialDate: LocalDate,
     /** Shared by all days and kept only while the app runs, so folders start closed after that. */
     private val _openFolders: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
+    private val tags: Flow<List<FoodTag>> = flowOf(emptyList()),
 ) : ViewModel() {
     val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
     private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
     /** Each is delivered once. */
     val folderMessages: Flow<FolderMessage> = _folderMessages.receiveAsFlow()
+
+    private val _orderMessages = Channel<OrderMessage>(Channel.BUFFERED)
+    /** Each is delivered once. */
+    val orderMessages: Flow<OrderMessage> = _orderMessages.receiveAsFlow()
+    private val tagList = tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val currentDate = MutableStateFlow(initialDate)
     private val currentToday = MutableStateFlow(today.date())
@@ -91,7 +105,7 @@ class DayViewModel(
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
             .flatMapLatest { (d, t) ->
-                combine(days.observeDay(d), confirmFlag) { view, confirm ->
+                combine(days.observeDay(d), confirmFlag, tagList) { view, confirm, tagRows ->
                     DayUiState(
                         date = d,
                         isToday = d == t,
@@ -105,6 +119,7 @@ class DayViewModel(
                         confirmAddOnFastDay = confirm,
                         canGoNext = d.isBefore(t),
                         today = t,
+                        tags = tagRows,
                     )
                 }
             }
@@ -248,6 +263,29 @@ class DayViewModel(
 
     fun ungroup(id: Long) {
         viewModelScope.launch { folders.ungroup(id)?.let { _folderMessages.send(FolderMessage("Folder ungrouped", it)) } }
+    }
+
+    /** Rearranges the day once, by [by]; nothing remembers it afterwards. */
+    fun sort(by: SortBy) {
+        val date = state.value.date
+        val items = state.value.items
+        val tagRows = tagList.value
+        val text = "Sorted by " + when (by) {
+            SortBy.TIME_ADDED -> "time added"
+            SortBy.CATEGORY -> "category"
+            SortBy.CALORIES -> "calories"
+            SortBy.NAME -> "name"
+        }
+        viewModelScope.launch {
+            val before = order.current(date)
+            order.apply(date, sortedOrder(items, by, tagRows))
+            _orderMessages.send(OrderMessage(text, before))
+        }
+    }
+
+    fun undoSort(before: DayOrder) {
+        val date = state.value.date
+        viewModelScope.launch { order.apply(date, before) }
     }
 
     fun undoFolderChange(change: FolderChange) {

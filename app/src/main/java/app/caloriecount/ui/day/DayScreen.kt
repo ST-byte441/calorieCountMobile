@@ -35,6 +35,7 @@ import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.domain.SortBy
 import app.caloriecount.ui.format.formatDayHeader
 import kotlinx.coroutines.launch
 
@@ -85,6 +86,10 @@ fun DayScreen(
     }
     LaunchedEffect(viewModel) {
         viewModel.folderMessages.collect { m -> offerUndo(m.text) { viewModel.undoFolderChange(m.change) } }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.orderMessages.collect { m -> offerUndo(m.text) { viewModel.undoSort(m.before) } }
     }
 
     val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
@@ -154,6 +159,20 @@ fun DayScreen(
                                     Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
                                     if (s.state != DayState.FUTURE) {
                                         OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                                    }
+                                }
+                            }
+                            if (s.state == DayState.LOGGED) {
+                                var sortOpen by remember { mutableStateOf(false) }
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                    TextButton(onClick = { sortOpen = true }) { Text("Sort") }
+                                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                                        listOf(
+                                            "Time added" to SortBy.TIME_ADDED, "Category" to SortBy.CATEGORY,
+                                            "Calories" to SortBy.CALORIES, "Name" to SortBy.NAME,
+                                        ).forEach { (label, by) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = { sortOpen = false; viewModel.sort(by) })
+                                        }
                                     }
                                 }
                             }
