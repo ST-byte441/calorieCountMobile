@@ -74,7 +74,7 @@ class FolderRepositoryTest {
         assertNotNull(folders.move(b.id, f.id))
         assertEquals("F[A B]", list())
         assertNotNull(folders.move(a.id, null))
-        assertEquals("A F[B]", list())
+        assertEquals("F[B] A", list())
     }
 
     @Test fun movingTheLastFoodOutRemovesTheFolder() = runTest {
@@ -119,7 +119,7 @@ class FolderRepositoryTest {
         val a = food("A"); val b = food("B")
         folder("Old", a)
         val change = folders.create("New", listOf(b.id, a.id))!!.second
-        assertEquals("New[A B]", list())
+        assertEquals("New[B A]", list())
         folders.undo(change)
         assertEquals("Old[A] B", list())
         assertEquals(1, db.folderDao().all().size)
@@ -166,5 +166,47 @@ class FolderRepositoryTest {
         folders.undo(again)
         assertEquals("", list())
         assertTrue(db.folderDao().all().isEmpty())
+    }
+
+    @Test fun createTakesTargetsPlace() = runTest {
+        val a = food("A"); val b = food("B"); val c = food("C"); val d = food("D")
+        folders.create("F", listOf(c.id, a.id))
+        assertEquals("B F[C A] D", list())
+    }
+
+    @Test fun moveIntoGoesToEnd() = runTest {
+        val a = food("A"); val b = food("B"); val c = food("C")
+        val f = folder("F", a, b)
+        folders.move(c.id, f.id)
+        assertEquals("F[A B C]", list())
+    }
+
+    @Test fun takeOutLandsAfterFolder() = runTest {
+        val x = food("X"); val a = food("A"); val b = food("B"); val y = food("Y")
+        val f = folder("F", a, b)
+        assertEquals("X F[A B] Y", list())
+        folders.move(a.id, null)
+        assertEquals("X F[B] A Y", list())
+        folders.move(b.id, null)
+        assertEquals("X B A Y", list())
+    }
+
+    @Test fun ungroupKeepsFolderPlace() = runTest {
+        val x = food("X"); val a = food("A"); val b = food("B"); val y = food("Y")
+        val f = folders.create("F", listOf(b.id, a.id))!!.first
+        assertEquals("X F[B A] Y", list())
+        folders.ungroup(f.id)
+        assertEquals("X B A Y", list())
+    }
+
+    @Test fun undoRestoresOrder() = runTest {
+        val x = food("X"); val a = food("A"); val b = food("B"); val y = food("Y")
+        val f = folders.create("F", listOf(b.id, a.id))!!.first
+        folders.undo(folders.ungroup(f.id)!!)
+        assertEquals("X F[B A] Y", list())
+        folders.undo(folders.move(b.id, null)!!)
+        assertEquals("X F[B A] Y", list())
+        folders.undo(folders.move(a.id, null)!!)
+        assertEquals("X F[B A] Y", list())
     }
 }

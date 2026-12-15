@@ -108,8 +108,16 @@ class DayRepository(
             fastDao.delete(date)
             val now = clock().truncatedTo(ChronoUnit.MILLIS) // DB stores epoch millis
             val folder = usableFolder(folderId, date)
-            val rows = cleaned.map {
-                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder)
+            val start = if (folder == null) {
+                maxOf(
+                    foodDao.forDate(date).filter { it.folderId == null }.maxOfOrNull { it.position } ?: -1,
+                    folderDao.forDate(date).maxOfOrNull { it.position } ?: -1,
+                ) + 1
+            } else {
+                (foodDao.inFolder(folder).maxOfOrNull { it.position } ?: -1) + 1
+            }
+            val rows = cleaned.mapIndexed { i, it ->
+                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder, position = start + i)
                     .withServing(it.serving)
             }
             val ids = foodDao.insertAll(rows)

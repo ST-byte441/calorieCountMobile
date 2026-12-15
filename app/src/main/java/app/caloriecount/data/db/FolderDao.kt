@@ -12,6 +12,9 @@ interface FolderDao {
     @Query("SELECT * FROM food_folder WHERE date = :date ORDER BY createdAt, id")
     fun observeForDate(date: LocalDate): Flow<List<FoodFolder>>
 
+    @Query("SELECT * FROM food_folder WHERE date = :date ORDER BY createdAt, id")
+    suspend fun forDate(date: LocalDate): List<FoodFolder>
+
     @Query("SELECT * FROM food_folder WHERE id = :id")
     suspend fun byId(id: Long): FoodFolder?
 

@@ -359,4 +359,16 @@ class DayRepositoryTest {
         val tea = r.addSuggestion(dec12, "Tea", Serving(2), f.id)
         assertEquals(f.id, tea.entry.folderId)
     }
+
+    @Test fun addGoesToEndOfScope() = runTest {
+        val r = repo()
+        val a = r.addEntries(dec12, listOf(NewEntry("A", 100), NewEntry("B", 100)), EntrySource.MANUAL)
+        assertEquals(listOf(0, 1), a.map { it.position })
+        val folder = FolderRepository(db).create("F", listOf(a[0].id))!!.first
+        val inFolder = r.addEntries(dec12, listOf(NewEntry("C", 100), NewEntry("D", 100)), EntrySource.MANUAL, folder.id)
+        assertEquals(listOf(1, 2), inFolder.map { it.position })
+        val loose = r.addEntries(dec12, listOf(NewEntry("E", 100)), EntrySource.MANUAL).single()
+        assertEquals(2, loose.position) // after B (1) and the folder (0)
+        assertEquals(loose.position, db.foodDao().byId(loose.id)!!.position)
+    }
 }
