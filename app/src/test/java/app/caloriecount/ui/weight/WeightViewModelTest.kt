@@ -6,7 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -48,7 +48,7 @@ class WeightViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private suspend fun WeightViewModel.await(p: (List<WeightEntry>) -> Boolean) =
+    private suspend fun WeightViewModel.await(p: (List<WeightLog>) -> Boolean) =
         withContext(Dispatchers.Default) { withTimeout(10_000) { entries.first(p) } }
 
     @Test fun parsesInput() {
@@ -58,11 +58,12 @@ class WeightViewModelTest {
         for (bad in listOf("", "abc", "0", "1200")) assertNull(bad, parseWeightInput(bad))
     }
 
-    @Test fun logSameDateReplaces() = runTest {
+    @Test fun logSameDateKeepsBoth() = runTest {
         val vm = vm()
+        vm.show(dec12)
         assertTrue(vm.log("180", dec12))
         assertTrue(vm.log("179,2", dec12))
-        assertEquals(listOf(WeightEntry(dec12, 179.2)), vm.await { it.size == 1 && it[0].weightLb == 179.2 })
+        assertEquals(listOf(180.0, 179.2), vm.await { it.size == 2 }.map { it.weightLb })
     }
 
     @Test fun invalidInputLogsNothing() = runTest {
@@ -71,20 +72,31 @@ class WeightViewModelTest {
         assertTrue(vm.entries.value.isEmpty())
     }
 
-    @Test fun entriesNewestFirst() = runTest {
+    @Test fun showsOnlyTheSelectedDay() = runTest {
         val vm = vm()
         vm.log("181", dec11)
         vm.log("180", dec12)
-        assertEquals(listOf(dec12, dec11), vm.await { it.size == 2 }.map { it.date })
+        vm.show(dec12)
+        assertEquals(listOf(dec12), vm.await { it.size == 1 && it[0].date == dec12 }.map { it.date })
+    }
+
+    @Test fun updateKeepsDate() = runTest {
+        val vm = vm()
+        vm.show(dec11)
+        vm.log("181", dec11)
+        val id = vm.await { it.size == 1 }.single().id
+        assertTrue(vm.update(id, "180.5"))
+        assertEquals(listOf(dec11 to 180.5), vm.await { it.single().weightLb == 180.5 }.map { it.date to it.weightLb })
     }
 
     @Test fun deleteThenUndoRestores() = runTest {
         val vm = vm()
+        vm.show(dec11)
         vm.log("181.5", dec11)
         val entry = vm.await { it.size == 1 }.single()
         vm.delete(entry)
         vm.await { it.isEmpty() }
         vm.undoDelete()
-        assertEquals(listOf(WeightEntry(dec11, 181.5)), vm.await { it.size == 1 })
+        assertEquals(listOf(entry), vm.await { it.size == 1 })
     }
 }

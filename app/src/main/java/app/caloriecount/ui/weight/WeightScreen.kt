@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.ui.format.formatDayHeader
 import app.caloriecount.ui.format.formatShortDate
 import app.caloriecount.ui.format.formatWeight
@@ -56,6 +57,8 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
     var date by remember { mutableStateOf(today) }
     var error by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(date) { vm.show(date) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -77,14 +80,16 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { showPicker = true }) { Text(formatShortDate(date)) }
             Button(onClick = {
-                if (vm.log(input, date)) { input = ""; date = today; error = false } else error = true
+                val id = editingId
+                val ok = if (id != null) vm.update(id, input) else vm.log(input, date)
+                if (ok) { input = ""; editingId = null; error = false } else error = true
             }) { Text("Save") }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
-            items(entries, key = { it.date.toEpochDay() }) { entry ->
+            items(entries, key = { it.id }) { entry ->
                 WeightRow(
                     entry,
-                    onEdit = { input = "%.1f".format(java.util.Locale.US, entry.weightLb); date = entry.date; error = false },
+                    onEdit = { input = "%.1f".format(java.util.Locale.US, entry.weightLb); editingId = entry.id; error = false },
                     onDelete = {
                         vm.delete(entry)
                         scope.launch {
@@ -117,7 +122,7 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WeightRow(entry: WeightEntry, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun WeightRow(entry: WeightLog, onEdit: () -> Unit, onDelete: () -> Unit) {
     val state = rememberSwipeToDismissBoxState(confirmValueChange = {
         if (it != SwipeToDismissBoxValue.Settled) { onDelete(); true } else false
     })

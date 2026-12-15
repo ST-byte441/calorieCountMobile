@@ -9,7 +9,7 @@ import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.FoodTag
 import app.caloriecount.data.db.HiddenSuggestion
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.STARTER_TAGS
 import app.caloriecount.domain.timeAddedPositions
 import app.caloriecount.settings.SettingsStore
@@ -108,7 +108,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.folderDao().insertAll(folders)
             db.foodDao().insertAll(foods)
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })
-            db.weightDao().insertAll(file.weights.map { WeightEntry(LocalDate.parse(it.date), it.weightLb) })
+            db.weightDao().insertAll(file.weights.map { WeightLog(date = LocalDate.parse(it.date), minuteOfDay = null, weightLb = it.weightLb) })
             db.goalDao().insertAll(file.goals.map { CalorieGoal(LocalDate.parse(it.effectiveFrom), it.calories) })
             db.suggestionDao().insertAllHidden(file.hiddenSuggestions.map { HiddenSuggestion(it) })
         }

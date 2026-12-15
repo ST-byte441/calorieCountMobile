@@ -3,7 +3,10 @@ package app.caloriecount.ui.weight
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.caloriecount.data.WeightRepository
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -16,27 +19,40 @@ fun parseWeightInput(s: String): Double? {
     return v.takeIf { it.isFinite() && it in 50.0..1000.0 }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WeightViewModel(private val weights: WeightRepository) : ViewModel() {
-    val entries: StateFlow<List<WeightEntry>> =
-        weights.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val day = MutableStateFlow(LocalDate.now())
+
+    /** The weigh-ins of the shown day. */
+    val entries: StateFlow<List<WeightLog>> =
+        day.flatMapLatest { weights.observeDay(it) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun show(date: LocalDate) { day.value = date }
 
     /** Returns false (and logs nothing) when [input] is not a valid weight. */
-    fun log(input: String, date: LocalDate): Boolean {
+    fun log(input: String, date: LocalDate, minuteOfDay: Int? = null): Boolean {
         val w = parseWeightInput(input) ?: return false
-        viewModelScope.launch { weights.log(date, w) }
+        viewModelScope.launch { weights.add(date, minuteOfDay, w) }
         return true
     }
 
-    private var lastDeleted: WeightEntry? = null
+    /** Changes only the weight; the date and time stay as saved. Returns false when [input] is not a valid weight. */
+    fun update(id: Long, input: String): Boolean {
+        val w = parseWeightInput(input) ?: return false
+        viewModelScope.launch { weights.updateWeight(id, w) }
+        return true
+    }
 
-    fun delete(entry: WeightEntry) {
+    private var lastDeleted: WeightLog? = null
+
+    fun delete(entry: WeightLog) {
         lastDeleted = entry
-        viewModelScope.launch { weights.delete(entry.date) }
+        viewModelScope.launch { weights.delete(entry.id) }
     }
 
     fun undoDelete() {
         val e = lastDeleted ?: return
         lastDeleted = null
-        viewModelScope.launch { weights.log(e.date, e.weightLb) }
+        viewModelScope.launch { weights.restore(e) }
     }
 }

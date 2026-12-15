@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.Period
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
@@ -42,7 +42,7 @@ private val drawnStartKey = ExtraStore.Key<LocalDate>()
 /** Line through the weigh-in points only; y-axis fitted to min/max (and goal) +/- 1 lb. */
 @Composable
 fun WeightChart(
-    weights: List<WeightEntry>,
+    weights: List<WeightLog>,
     goalWeightLb: Double?,
     period: Period,
     modifier: Modifier = Modifier,

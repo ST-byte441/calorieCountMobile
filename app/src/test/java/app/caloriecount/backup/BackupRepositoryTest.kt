@@ -45,8 +45,8 @@ class BackupRepositoryTest {
             FoodEntry(7, LocalDate.of(2026, 12, 11), "Soup", 300, EntrySource.MANUAL, Instant.parse("2026-12-11T19:00:00Z")),
         ))
         db.fastDayDao().insert(FastDay(LocalDate.of(2026, 12, 9)))
-        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 1), 181.4))
-        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 8), 180.2))
+        db.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 1), minuteOfDay = null, weightLb = 181.4))
+        db.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 8), minuteOfDay = null, weightLb = 180.2))
         db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 1, 1), 2000))
         db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 11, 1), 1800))
         db.suggestionDao().hide(HiddenSuggestion("soup"))

@@ -136,4 +136,22 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test fun version4WeightsSurvive() = runTest {
+        create(4) {
+            it.execSQL("INSERT INTO weight_entry (date, weightLb) VALUES (${LocalDate.of(2026, 12, 11).toEpochDay()}, 182.4)")
+            it.execSQL("INSERT INTO weight_entry (date, weightLb) VALUES (${LocalDate.of(2026, 12, 12).toEpochDay()}, 181.9)")
+        }
+        val db = buildDatabase(context)
+        try {
+            val all = db.weightDao().all()
+            assertEquals(
+                listOf(LocalDate.of(2026, 12, 11) to 182.4, LocalDate.of(2026, 12, 12) to 181.9),
+                all.map { it.date to it.weightLb },
+            )
+            assertEquals(listOf<Int?>(null, null), all.map { it.minuteOfDay })
+        } finally {
+            db.close()
+        }
+    }
 }

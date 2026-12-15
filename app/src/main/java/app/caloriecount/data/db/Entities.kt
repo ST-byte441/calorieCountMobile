@@ -72,8 +72,14 @@ data class FastDay(@PrimaryKey val date: LocalDate)
 @Entity(tableName = "calorie_goal")
 data class CalorieGoal(@PrimaryKey val effectiveFrom: LocalDate, val calories: Int)
 
-@Entity(tableName = "weight_entry")
-data class WeightEntry(@PrimaryKey val date: LocalDate, val weightLb: Double)
+/** One weigh-in. [minuteOfDay] is the clock time it was saved (0..1439), or null for a backfill with no time. */
+@Entity(tableName = "weight_log", indices = [Index("date")])
+data class WeightLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val minuteOfDay: Int?,
+    val weightLb: Double,
+)
 
 @Entity(tableName = "hidden_suggestion")
 data class HiddenSuggestion(@PrimaryKey val normalizedName: String)

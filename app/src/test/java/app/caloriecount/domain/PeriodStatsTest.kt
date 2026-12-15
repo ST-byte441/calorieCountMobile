@@ -2,7 +2,7 @@ package app.caloriecount.domain
 
 import app.caloriecount.data.db.CalorieGoal
 import app.caloriecount.data.db.DateTotal
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import java.time.LocalDate
 import org.junit.Test
 import org.junit.Assert.assertEquals
@@ -22,7 +22,7 @@ class PeriodStatsTest {
             setOf(d(9)), goals, today,
         )
         assertEquals(7, days.size)
-        val stats = periodStats(days, listOf(WeightEntry(d(7), 182.4), WeightEntry(d(11), 181.8)))
+        val stats = periodStats(days, listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)))
         assertEquals(PeriodStats(5500, 1375, 1, 1, 1, -0.6), stats)
     }
 
