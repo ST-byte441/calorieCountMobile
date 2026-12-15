@@ -52,13 +52,14 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
-    val entries by vm.entries.collectAsState()
+    val ui by vm.state.collectAsState()
+    val entries = ui.logs
     var input by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(today) }
+    var editing by remember { mutableStateOf<WeightLog?>(null) }
     var error by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
-    var editingId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(date) { vm.show(date) }
+        LaunchedEffect(date) { vm.selectDate(date) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -80,16 +81,16 @@ fun WeightScreen(vm: WeightViewModel, today: LocalDate) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { showPicker = true }) { Text(formatShortDate(date)) }
             Button(onClick = {
-                val id = editingId
-                val ok = if (id != null) vm.update(id, input) else vm.log(input, date)
-                if (ok) { input = ""; editingId = null; error = false } else error = true
+                val e = editing
+                val ok = if (e != null) vm.editWeight(e, input) else if (date == today) vm.addNow(input) else vm.addUntimed(input, date)
+                if (ok) { input = ""; editing = null; error = false } else error = true
             }) { Text("Save") }
         }
         LazyColumn(Modifier.fillMaxWidth()) {
             items(entries, key = { it.id }) { entry ->
                 WeightRow(
                     entry,
-                    onEdit = { input = "%.1f".format(java.util.Locale.US, entry.weightLb); editingId = entry.id; error = false },
+                    onEdit = { input = "%.1f".format(java.util.Locale.US, entry.weightLb); editing = entry; error = false },
                     onDelete = {
                         vm.delete(entry)
                         scope.launch {
