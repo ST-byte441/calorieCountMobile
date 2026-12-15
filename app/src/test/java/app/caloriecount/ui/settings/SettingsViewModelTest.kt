@@ -10,6 +10,7 @@ import app.caloriecount.backup.BackupCodec
 import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.DecodeResult
 import app.caloriecount.data.GoalRepository
+import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodEntry
@@ -80,7 +81,7 @@ class SettingsViewModelTest {
     private val backups get() = BackupRepository(db, store)
 
     private fun vm() = SettingsViewModel(
-        GoalRepository(db, today), store, keys, backups,
+        GoalRepository(db, today), store, keys, backups, TagRepository(db),
         syncBackups = { e, f -> syncs += e to f },
         runBackupNow = { runNowCount++ },
         now = { Instant.parse("2026-12-12T10:00:00Z") },

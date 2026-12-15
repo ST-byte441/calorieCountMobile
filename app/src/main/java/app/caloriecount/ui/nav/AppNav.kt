@@ -134,7 +134,7 @@ fun AppNav() {
                     factory = viewModelFactory {
                         initializer {
                             SettingsViewModel(
-                                container.goals, container.settings, container.apiKeys, container.backups,
+                                container.goals, container.settings, container.apiKeys, container.backups, container.tags,
                                 syncBackups = { enabled, hasFolder -> container.scheduler.sync(enabled, hasFolder) },
                                 runBackupNow = { container.scheduler.runNow() },
                             )
@@ -181,7 +181,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
-        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.order, container.today, date, container.openFolders, container.db.tagDao().observeAll()) } },
+        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.order, container.today, date, container.openFolders, container.tags.observeAll()) } },
     )
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, vm) {
@@ -210,7 +210,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
         val addVm: AddFoodViewModel = viewModel(
             key = "add-$d-$folderId",
             factory = viewModelFactory {
-                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator, folderId) }
+                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator, container.tags, folderId) }
             },
         )
         AddFoodSheet(addVm, onDismiss, onAdded)

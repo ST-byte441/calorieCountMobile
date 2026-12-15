@@ -33,6 +33,7 @@ import app.caloriecount.domain.ItemRef
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
+import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.domain.SortBy
@@ -94,7 +95,7 @@ fun DayScreen(
 
     val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
         FoodRow(
-            e, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
+            e, tagEmoji = s.tags.firstOrNull { it.id == e.tagId }?.emoji, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
             onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
             onMove = { moving = e }, onMoveBy = { viewModel.moveBy(ItemRef.Food(e.id), it) },
             handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)),
@@ -281,6 +282,7 @@ fun DayScreen(
         var cal by remember(e.id) { mutableStateOf(texts.first) }
         var per by remember(e.id) { mutableStateOf(texts.second) }
         var amount by remember(e.id) { mutableStateOf(texts.third) }
+        var tagId by remember(e.id) { mutableStateOf(e.tagId) }
         val valid = name.isNotBlank() && parseServing(cal, per, amount) != null
         AlertDialog(
             onDismissRequest = { editing = null },
@@ -289,15 +291,16 @@ fun DayScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
+                    TagPicker(s.tags, tagId, { tagId = it }, Modifier.fillMaxWidth())
                     // Saves first, so nothing typed here is lost.
                     TextButton(
-                        onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) { editing = null; moving = e } }, enabled = valid,
+                        onClick = { if (viewModel.updateEntry(e, name, cal, per, amount, tagId)) { editing = null; moving = e } }, enabled = valid,
                     ) { Text("Move to folder") }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) editing = null },
+                    onClick = { if (viewModel.updateEntry(e, name, cal, per, amount, tagId)) editing = null },
                     enabled = valid,
                 ) { Text("Save") }
             },

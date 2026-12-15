@@ -263,7 +263,7 @@ class DayRepositoryTest {
         r.addSuggestion(dec12, "Coffee", Serving(5))
         val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
         val edited = merged.entry.copy(name = "Latte").withServing(Serving(190))
-        r.editEntry(merged.entry.id, "Latte", Serving(190))
+        r.editEntry(merged.entry.id, "Latte", Serving(190), null)
         r.undo(merged)
         assertEquals(listOf(edited), r.entries())
     }
@@ -314,10 +314,10 @@ class DayRepositoryTest {
         val a = r.add("Ribeye", Serving(850))
         val f = folderOf("Dinner", a)
         r.changeAmount(a.id, 1) // after the dialog read the entry
-        r.editEntry(a.id, "Steak", Serving(800))
+        r.editEntry(a.id, "Steak", Serving(800), null)
         val e = r.entries().single()
         assertEquals(listOf("Steak", 800, 1.0, f.id), listOf(e.name, e.calories, e.amount, e.folderId))
-        r.editEntry(999, "Nothing", Serving(1))
+        r.editEntry(999, "Nothing", Serving(1), null)
         assertEquals(listOf(e), r.entries())
     }
 
@@ -370,5 +370,55 @@ class DayRepositoryTest {
         val loose = r.addEntries(dec12, listOf(NewEntry("E", 100)), EntrySource.MANUAL).single()
         assertEquals(2, loose.position) // after B (1) and the folder (0)
         assertEquals(loose.position, db.foodDao().byId(loose.id)!!.position)
+    }
+
+    private suspend fun tag(name: String) = TagRepository(db).run { add("\uD83C\uDF4E", name); observeAll().first().last().id }
+
+    @Test fun rememberedTagIsNewestEntrys() = runTest {
+        val r = repo()
+        val a = tag("A")
+        val b = tag("B")
+        r.addEntries(dec10, listOf(NewEntry("Latte", Serving(190), a)), EntrySource.MANUAL)
+        r.addEntries(dec11, listOf(NewEntry("latte ", Serving(190), b)), EntrySource.MANUAL)
+        r.addEntries(dec12, listOf(NewEntry("Latte mocha", Serving(300), a)), EntrySource.MANUAL)
+        assertEquals(b, r.rememberedTag("Latte"))
+        assertNull(r.rememberedTag("Nothing"))
+    }
+
+    @Test fun rememberedTagForShortNames() = runTest {
+        val r = repo()
+        val a = tag("A")
+        r.addEntries(dec10, listOf(NewEntry("X", Serving(10), a)), EntrySource.MANUAL)
+        assertEquals(a, r.rememberedTag("x"))
+    }
+
+    @Test fun rememberedTagNullWhenTagDeleted() = runTest {
+        val r = repo()
+        val a = tag("A")
+        r.addEntries(dec10, listOf(NewEntry("Latte", Serving(190), a)), EntrySource.MANUAL)
+        db.foodDao().clearTag(a)
+        db.tagDao().delete(db.tagDao().byId(a)!!)
+        assertNull(r.rememberedTag("Latte"))
+    }
+
+    @Test fun addWithDeletedTagStoresNull() = runTest {
+        val r = repo()
+        val a = tag("A")
+        db.tagDao().delete(db.tagDao().byId(a)!!)
+        val e = r.addEntries(dec10, listOf(NewEntry("Latte", Serving(190), a)), EntrySource.MANUAL).single()
+        assertNull(e.tagId)
+        assertNull(db.foodDao().byId(e.id)!!.tagId)
+    }
+
+    @Test fun editAndSuggestionCarryTag() = runTest {
+        val r = repo()
+        val a = tag("A")
+        val e = r.addEntries(dec12, listOf(NewEntry("Latte", 190)), EntrySource.MANUAL).single()
+        r.editEntry(e.id, "Latte", Serving(190), a)
+        assertEquals(a, db.foodDao().byId(e.id)!!.tagId)
+        r.editEntry(e.id, "Latte", Serving(190), null)
+        assertNull(db.foodDao().byId(e.id)!!.tagId)
+        val added = r.addSuggestion(dec11, "Tea", Serving(5), null, a)
+        assertEquals(a, added.entry.tagId)
     }
 }

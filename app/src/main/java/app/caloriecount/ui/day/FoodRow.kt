@@ -31,6 +31,8 @@ import app.caloriecount.ui.format.formatCalories
 @Composable
 fun FoodRow(
     entry: FoodEntry,
+    /** The emoji of the food's tag, if it has one. */
+    tagEmoji: String?,
     onEdit: () -> Unit,
     onChangeAmount: (Int) -> Unit,
     onDelete: () -> Unit,
@@ -47,7 +49,7 @@ fun FoodRow(
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(entry.name, Modifier.weight(1f))
+                Text(if (tagEmoji != null) "$tagEmoji ${entry.name}" else entry.name, Modifier.weight(1f))
                 Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
             }
         },

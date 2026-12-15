@@ -22,6 +22,7 @@ import app.caloriecount.domain.dayState
 import app.caloriecount.domain.goalFor
 import app.caloriecount.domain.normalizeName
 import app.caloriecount.domain.roundAmount
+import app.caloriecount.domain.toFtsQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
@@ -29,8 +30,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-data class NewEntry(val name: String, val serving: Serving) {
-    constructor(name: String, calories: Int) : this(name, Serving(calories))
+data class NewEntry(val name: String, val serving: Serving, val tagId: Long? = null) {
+    constructor(name: String, calories: Int, tagId: Long? = null) : this(name, Serving(calories), tagId)
 }
 
 /** The row after adding a suggestion, and how it was [before]; null when the add made a new row. */
@@ -59,6 +60,8 @@ class DayRepository(
     private val fastDao = db.fastDayDao()
     private val goalDao = db.goalDao()
     private val folderDao = db.folderDao()
+    private val tagDao = db.tagDao()
+    private val suggestionDao = db.suggestionDao()
 
     fun observeDay(date: LocalDate): Flow<DayView> =
         combine(
@@ -116,8 +119,12 @@ class DayRepository(
             } else {
                 (foodDao.inFolder(folder).maxOfOrNull { it.position } ?: -1) + 1
             }
+            val liveTags = tagDao.all().map { it.id }.toSet()
             val rows = cleaned.mapIndexed { i, it ->
-                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder, position = start + i)
+                FoodEntry(
+                    date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder, position = start + i,
+                    tagId = it.tagId?.takeIf { id -> id in liveTags },
+                )
                     .withServing(it.serving)
             }
             val ids = foodDao.insertAll(rows)
@@ -127,7 +134,7 @@ class DayRepository(
 
     /** Adds to the latest entry that day with the same name and label in the same place, or makes a new one. */
     suspend fun addSuggestion(
-        date: LocalDate, name: String, serving: Serving, folderId: Long? = null,
+        date: LocalDate, name: String, serving: Serving, folderId: Long? = null, tagId: Long? = null,
     ): SuggestionAdd = db.withTransaction {
         val folder = usableFolder(folderId, date)
         val match = foodDao.forDate(date).lastOrNull {
@@ -139,7 +146,7 @@ class DayRepository(
             foodDao.update(merged)
             SuggestionAdd(merged, match)
         } else {
-            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL, folder).single(), null)
+            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving, tagId)), EntrySource.MANUAL, folder).single(), null)
         }
     }
 
@@ -174,10 +181,21 @@ class DayRepository(
     suspend fun unmarkFast(date: LocalDate) = fastDao.delete(date)
 
     /** Changes only what the edit dialog shows, so a folder change made meanwhile is kept. */
-    suspend fun editEntry(id: Long, name: String, serving: Serving) {
+    suspend fun editEntry(id: Long, name: String, serving: Serving, tagId: Long?) {
         db.withTransaction {
-            foodDao.byId(id)?.let { foodDao.update(it.copy(name = name).withServing(serving)) }
+            val tag = tagId?.takeIf { tagDao.byId(it) != null }
+            foodDao.byId(id)?.let { foodDao.update(it.copy(name = name, tagId = tag).withServing(serving)) }
         }
+    }
+
+    /** The tag of the newest food with this name, or null if it had none or the tag is gone. */
+    suspend fun rememberedTag(name: String): Long? {
+        val wanted = normalizeName(name)
+        val fts = toFtsQuery(name)
+        val candidates = if (fts == null) foodDao.all() else suggestionDao.matchingEntries(fts)
+        val newest = candidates.filter { normalizeName(it.name) == wanted }
+            .maxWithOrNull(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
+        return newest?.tagId?.takeIf { tagDao.byId(it) != null }
     }
 
     /** Adds [delta] units. Does nothing if the entry is gone or the result isn't allowed. */

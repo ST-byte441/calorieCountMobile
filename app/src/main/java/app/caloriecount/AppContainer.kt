@@ -11,6 +11,7 @@ import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.OrderRepository
 import app.caloriecount.data.GoalRepository
 import app.caloriecount.data.SuggestionRepository
+import app.caloriecount.data.TagRepository
 import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.buildDatabase
@@ -45,6 +46,7 @@ class AppContainer(private val context: Context, updatesOverride: UpdateManager?
     val days: DayRepository by lazy { DayRepository(db, today) }
     val folders: FolderRepository by lazy { FolderRepository(db) }
     val order: OrderRepository by lazy { OrderRepository(db) }
+    val tags: TagRepository by lazy { TagRepository(db) }
     /** Ids of the folders shown open. In memory only, so folders start closed. */
     val openFolders = MutableStateFlow<Set<Long>>(emptySet())
     val goals: GoalRepository by lazy { GoalRepository(db, today) }

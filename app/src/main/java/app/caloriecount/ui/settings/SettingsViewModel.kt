@@ -7,6 +7,9 @@ import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.DecodeResult
 import app.caloriecount.backup.SettingsRestoreException
 import app.caloriecount.data.GoalRepository
+import app.caloriecount.data.TagRepository
+import app.caloriecount.data.TagResult
+import app.caloriecount.data.db.FoodTag
 import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.AppSettings
 import app.caloriecount.settings.SettingsStore
@@ -35,6 +38,7 @@ class SettingsViewModel(
     private val settingsStore: SettingsStore,
     private val apiKeys: ApiKeyStore,
     private val backups: BackupRepository,
+    private val tagRepo: TagRepository,
     private val syncBackups: (enabled: Boolean, hasFolder: Boolean) -> Unit,
     private val runBackupNow: () -> Unit,
     private val now: () -> Instant = Instant::now,
@@ -44,6 +48,17 @@ class SettingsViewModel(
 
     val currentGoal: StateFlow<Int> =
         goals.observeCurrentGoal().stateIn(viewModelScope, SharingStarted.Eagerly, 2000)
+
+    val tags: StateFlow<List<FoodTag>> =
+        tagRepo.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** [id] null adds a tag. The result is for the dialog to show; OK means it was saved. */
+    suspend fun saveTag(id: Long?, emoji: String, name: String): TagResult =
+        if (id == null) tagRepo.add(emoji, name) else tagRepo.update(id, emoji, name)
+
+    fun deleteTag(id: Long) { viewModelScope.launch { tagRepo.delete(id) } }
+
+    fun moveTag(id: Long, delta: Int) { viewModelScope.launch { tagRepo.moveBy(id, delta) } }
 
     private val _apiKeyLabel = MutableStateFlow(maskApiKey(apiKeys.get()))
     /** "Saved ••••1234" or null when no key is stored. */

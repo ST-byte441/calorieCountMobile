@@ -196,11 +196,13 @@ class DayViewModel(
 
     fun dismissFastDayConfirm() { confirmFlag.value = false }
 
-    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String): Boolean {
+    fun updateEntry(
+        entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String, tagId: Long? = entry.tagId,
+    ): Boolean {
         val trimmed = name.trim()
         val serving = parseServing(caloriesText, perText, amountText)
         if (trimmed.isEmpty() || serving == null) return false
-        viewModelScope.launch { days.editEntry(entry.id, trimmed, serving) }
+        viewModelScope.launch { days.editEntry(entry.id, trimmed, serving, tagId) }
         return true
     }
 
