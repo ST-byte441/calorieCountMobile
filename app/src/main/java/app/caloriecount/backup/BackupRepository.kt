@@ -6,6 +6,7 @@ import app.caloriecount.data.db.CalorieGoal
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.HiddenSuggestion
 import app.caloriecount.data.db.WeightEntry
 import app.caloriecount.settings.SettingsStore
@@ -35,7 +36,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 foodEntries = db.foodDao().all().map {
                     FoodEntryDto(
                         it.id, it.date.toString(), it.name, it.calories, it.source.name, it.createdAt.toString(),
-                        it.labelCalories, it.labelPer, it.amount, it.portion,
+                        it.labelCalories, it.labelPer, it.amount, it.portion, it.folderId,
                     )
                 },
                 fastDays = db.fastDayDao().all().map { it.date.toString() },
@@ -43,6 +44,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 goals = db.goalDao().all().map { GoalDto(it.effectiveFrom.toString(), it.calories) },
                 hiddenSuggestions = db.suggestionDao().allHidden().map { it.normalizedName },
                 settings = SettingsDto(s.goalWeightLb, s.autoBackupEnabled),
+                foodFolders = db.folderDao().all().map { FoodFolderDto(it.id, it.date.toString(), it.name, it.createdAt.toString()) },
             )
         }
     }
@@ -64,15 +66,19 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
     suspend fun replaceAll(file: BackupFile) {
         db.withTransaction {
             db.foodDao().deleteAll()
+            db.folderDao().deleteAll()
             db.fastDayDao().deleteAll()
             db.weightDao().deleteAll()
             db.goalDao().deleteAll()
             db.suggestionDao().deleteAllHidden()
 
+            db.folderDao().insertAll(file.foodFolders.map {
+                FoodFolder(it.id, LocalDate.parse(it.date), it.name, Instant.parse(it.createdAt))
+            })
             db.foodDao().insertAll(file.foodEntries.map {
                 FoodEntry(
                     it.id, LocalDate.parse(it.date), it.name, it.calories, EntrySource.valueOf(it.source), Instant.parse(it.createdAt),
-                    it.labelCalories ?: it.calories, it.labelPer, it.amount, it.portion ?: it.amount,
+                    it.labelCalories ?: it.calories, it.labelPer, it.amount, it.portion ?: it.amount, it.folderId,
                 )
             })
             db.fastDayDao().insertAll(file.fastDays.map { FastDay(LocalDate.parse(it)) })

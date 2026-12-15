@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.BackupScheduler
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.GoalRepository
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.WeightRepository
@@ -28,6 +29,7 @@ import app.caloriecount.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -40,6 +42,9 @@ class AppContainer(private val context: Context, updatesOverride: UpdateManager?
     val db: AppDatabase by lazy { buildDatabase(appContext) }
     val today: Today = Today.system
     val days: DayRepository by lazy { DayRepository(db, today) }
+    val folders: FolderRepository by lazy { FolderRepository(db) }
+    /** Ids of the folders shown open. In memory only, so folders start closed. */
+    val openFolders = MutableStateFlow<Set<Long>>(emptySet())
     val goals: GoalRepository by lazy { GoalRepository(db, today) }
     val weights: WeightRepository by lazy { WeightRepository(db) }
     val settings: SettingsStore by lazy { SettingsStore(appContext.settingsDataStore) }

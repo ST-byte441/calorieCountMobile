@@ -263,8 +263,100 @@ class DayRepositoryTest {
         r.addSuggestion(dec12, "Coffee", Serving(5))
         val merged = r.addSuggestion(dec12, "Coffee", Serving(5))
         val edited = merged.entry.copy(name = "Latte").withServing(Serving(190))
-        r.updateEntry(edited)
+        r.editEntry(merged.entry.id, "Latte", Serving(190))
         r.undo(merged)
         assertEquals(listOf(edited), r.entries())
+    }
+
+    @Test fun dayViewListsFolders() = runTest {
+        val r = repo()
+        val folder = FoodFolder(1, dec12, "Dinner", java.time.Instant.EPOCH)
+        db.folderDao().insert(folder)
+        val foods = listOf(r.add("Ribeye", Serving(850)), r.add("Salad", Serving(200))).map { it.copy(folderId = 1) }
+        foods.forEach { db.foodDao().update(it) }
+        val day = r.observeDay(dec12).first()
+        assertEquals(listOf(DayItem.Folder(folder, foods)), day.items)
+        assertEquals(1050, day.total)
+    }
+
+    private suspend fun folderOf(name: String, vararg foods: FoodEntry) = FolderRepository(db).create(name, foods.map { it.id })!!.first
+
+    @Test fun deletingTheLastFoodRemovesTheFolder() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850)); val b = r.add("Salad", Serving(200))
+        val f = folderOf("Dinner", a, b)
+        r.deleteEntry(a)
+        assertEquals(listOf(f), db.folderDao().all())
+        r.deleteEntry(b)
+        assertTrue(db.folderDao().all().isEmpty())
+    }
+
+    @Test fun undoDeleteBringsFolderBack() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        val f = folderOf("Dinner", a)
+        val deleted = r.deleteEntry(a)!!
+        r.restoreEntry(deleted.entry, deleted.folder)
+        assertEquals(listOf(f), db.folderDao().all())
+        assertEquals(f.id, r.entries().single().folderId)
+    }
+
+    @Test fun restoreWithoutItsFolderIsLoose() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        folderOf("Dinner", a)
+        r.restoreEntry(r.deleteEntry(a)!!.entry)
+        assertNull(r.entries().single().folderId)
+    }
+
+    @Test fun editKeepsFolder() = runTest {
+        val r = repo()
+        val a = r.add("Ribeye", Serving(850))
+        val f = folderOf("Dinner", a)
+        r.changeAmount(a.id, 1) // after the dialog read the entry
+        r.editEntry(a.id, "Steak", Serving(800))
+        val e = r.entries().single()
+        assertEquals(listOf("Steak", 800, 1.0, f.id), listOf(e.name, e.calories, e.amount, e.folderId))
+        r.editEntry(999, "Nothing", Serving(1))
+        assertEquals(listOf(e), r.entries())
+    }
+
+    @Test fun undoingAnAddRemovesAFolderLeftEmpty() = runTest {
+        val r = repo()
+        val add = r.addSuggestion(dec12, "Coffee", Serving(5))
+        folderOf("Morning", add.entry)
+        r.undo(add)
+        assertTrue(r.entries().isEmpty())
+        assertTrue(db.folderDao().all().isEmpty())
+    }
+
+    @Test fun addsIntoFolder() = runTest {
+        val r = repo()
+        val f = folderOf("Dinner", r.add("Ribeye", Serving(850)))
+        val added = r.addEntries(dec12, listOf(NewEntry("Salad", 200), NewEntry("Mash", 380)), EntrySource.LLM, f.id)
+        assertEquals(listOf(f.id, f.id), added.map { it.folderId })
+        assertEquals(1430, (r.observeDay(dec12).first().items.single() as DayItem.Folder).total)
+    }
+
+    @Test fun missingFolderAddsLoose() = runTest {
+        val r = repo()
+        assertNull(r.addEntries(dec12, listOf(NewEntry("Salad", 200)), EntrySource.MANUAL, 99).single().folderId)
+        assertNull(r.addSuggestion(dec12, "Coffee", Serving(5), 99).entry.folderId)
+        assertNotNull(r.addSuggestion(dec12, "Coffee", Serving(5), 99).before) // joins the loose one
+        val f = folderOf("Yesterday", r.add("Toast", Serving(100), dec11))
+        assertNull(r.addEntries(dec12, listOf(NewEntry("Egg", 70)), EntrySource.MANUAL, f.id).single().folderId)
+    }
+
+    @Test fun suggestionStaysInItsPlace() = runTest {
+        val r = repo()
+        val inFolder = r.add("Coffee", Serving(5))
+        val f = folderOf("Dinner", inFolder)
+        val loose = r.addSuggestion(dec12, "Coffee", Serving(5))
+        assertNull(loose.before)
+        assertEquals(loose.entry.id, r.addSuggestion(dec12, "Coffee", Serving(5)).entry.id)
+        assertEquals(inFolder.id, r.addSuggestion(dec12, "Coffee", Serving(5), f.id).entry.id)
+        assertEquals(listOf(2.0, 2.0), r.entries().map { it.amount })
+        val tea = r.addSuggestion(dec12, "Tea", Serving(2), f.id)
+        assertEquals(f.id, tea.entry.folderId)
     }
 }

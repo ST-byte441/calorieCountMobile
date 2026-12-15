@@ -5,14 +5,17 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.serving
 import app.caloriecount.data.db.withServing
 import app.caloriecount.domain.CalendarDay
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
+import app.caloriecount.domain.buildDayItems
 import app.caloriecount.domain.buildDaySummaries
 import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
@@ -33,12 +36,16 @@ data class NewEntry(val name: String, val serving: Serving) {
 /** The row after adding a suggestion, and how it was [before]; null when the add made a new row. */
 data class SuggestionAdd(val entry: FoodEntry, val before: FoodEntry?)
 
+/** The row as it was stored, which can be newer than the one on screen, and the [folder] it was in. */
+data class DeletedEntry(val entry: FoodEntry, val folder: FoodFolder?)
+
 data class DayView(
     val date: LocalDate,
     val state: DayState,
     val entries: List<FoodEntry>,
     val total: Int,
     val goal: Int,
+    val items: List<DayItem>,
 ) {
     val isOver: Boolean get() = state == DayState.LOGGED && total > goal
 }
@@ -51,15 +58,19 @@ class DayRepository(
     private val foodDao = db.foodDao()
     private val fastDao = db.fastDayDao()
     private val goalDao = db.goalDao()
+    private val folderDao = db.folderDao()
 
     fun observeDay(date: LocalDate): Flow<DayView> =
-        combine(foodDao.observeForDate(date), fastDao.observeIsFast(date), goalDao.observeAll()) { entries, fast, goals ->
+        combine(
+            foodDao.observeForDate(date), fastDao.observeIsFast(date), goalDao.observeAll(), folderDao.observeForDate(date),
+        ) { entries, fast, goals, folders ->
             DayView(
                 date = date,
                 state = dayState(date, entries.size, fast, today.date()),
                 entries = entries,
                 total = entries.sumOf { it.calories },
                 goal = goalFor(date, goals),
+                items = buildDayItems(entries, folders),
             )
         }
 
@@ -81,8 +92,14 @@ class DayRepository(
 
     suspend fun isFast(date: LocalDate): Boolean = fastDao.isFast(date)
 
-    /** Returns the inserted rows with their generated ids. */
-    suspend fun addEntries(date: LocalDate, items: List<NewEntry>, source: EntrySource): List<FoodEntry> {
+    /** The folder to add to, or null when it's gone or on another day. */
+    private suspend fun usableFolder(folderId: Long?, date: LocalDate): Long? =
+        folderId?.let { folderDao.byId(it) }?.takeIf { it.date == date }?.id
+
+    /** Returns the inserted rows with their generated ids. Without a usable folder they are on their own. */
+    suspend fun addEntries(
+        date: LocalDate, items: List<NewEntry>, source: EntrySource, folderId: Long? = null,
+    ): List<FoodEntry> {
         val cleaned = items.map { it.copy(name = it.name.trim()) }
         require(cleaned.all { it.name.isNotEmpty() }) { "Entry name must not be blank" }
         require(cleaned.all { it.serving.total != null }) { "Calories must be in 0..20000" }
@@ -90,18 +107,23 @@ class DayRepository(
         return db.withTransaction {
             fastDao.delete(date)
             val now = clock().truncatedTo(ChronoUnit.MILLIS) // DB stores epoch millis
+            val folder = usableFolder(folderId, date)
             val rows = cleaned.map {
-                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now).withServing(it.serving)
+                FoodEntry(date = date, name = it.name, calories = 0, source = source, createdAt = now, folderId = folder)
+                    .withServing(it.serving)
             }
             val ids = foodDao.insertAll(rows)
             rows.zip(ids) { row, id -> row.copy(id = id) }
         }
     }
 
-    /** Adds to the latest entry that day with the same name and label, or makes a new one. */
-    suspend fun addSuggestion(date: LocalDate, name: String, serving: Serving): SuggestionAdd = db.withTransaction {
+    /** Adds to the latest entry that day with the same name and label in the same place, or makes a new one. */
+    suspend fun addSuggestion(
+        date: LocalDate, name: String, serving: Serving, folderId: Long? = null,
+    ): SuggestionAdd = db.withTransaction {
+        val folder = usableFolder(folderId, date)
         val match = foodDao.forDate(date).lastOrNull {
-            normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
+            it.folderId == folder && normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
         }
         val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
         if (match != null && combined?.total != null) {
@@ -109,14 +131,19 @@ class DayRepository(
             foodDao.update(merged)
             SuggestionAdd(merged, match)
         } else {
-            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL).single(), null)
+            SuggestionAdd(addEntries(date, listOf(NewEntry(name, serving)), EntrySource.MANUAL, folder).single(), null)
         }
     }
 
     /** Takes [add] back. Later taps on + and − are kept, and an entry since edited or deleted is left alone. */
     suspend fun undo(add: SuggestionAdd) {
-        val before = add.before ?: return foodDao.delete(add.entry)
         db.withTransaction {
+            val before = add.before
+            if (before == null) {
+                foodDao.delete(add.entry)
+                folderDao.deleteEmpty()
+                return@withTransaction
+            }
             val now = foodDao.byId(add.entry.id)
             if (now == add.entry) {
                 foodDao.update(before)
@@ -138,7 +165,12 @@ class DayRepository(
 
     suspend fun unmarkFast(date: LocalDate) = fastDao.delete(date)
 
-    suspend fun updateEntry(entry: FoodEntry) = foodDao.update(entry)
+    /** Changes only what the edit dialog shows, so a folder change made meanwhile is kept. */
+    suspend fun editEntry(id: Long, name: String, serving: Serving) {
+        db.withTransaction {
+            foodDao.byId(id)?.let { foodDao.update(it.copy(name = name).withServing(serving)) }
+        }
+    }
 
     /** Adds [delta] units. Does nothing if the entry is gone or the result isn't allowed. */
     suspend fun changeAmount(id: Long, delta: Int) {
@@ -149,15 +181,22 @@ class DayRepository(
         }
     }
 
-    /** Returns the row as it was stored, which can be newer than [entry]; null if it was already gone. */
-    suspend fun deleteEntry(entry: FoodEntry): FoodEntry? = db.withTransaction {
-        foodDao.byId(entry.id)?.also { foodDao.delete(it) }
+    /** Also deletes a folder this leaves empty. Null if the entry was already gone. */
+    suspend fun deleteEntry(entry: FoodEntry): DeletedEntry? = db.withTransaction {
+        foodDao.byId(entry.id)?.let { stored ->
+            val folder = stored.folderId?.let { folderDao.byId(it) }
+            foodDao.delete(stored)
+            folderDao.deleteEmpty()
+            DeletedEntry(stored, folder)
+        }
     }
 
-    suspend fun restoreEntry(entry: FoodEntry) {
+    /** Brings [folder] back too if it's gone. Without it, the entry comes back outside any folder. */
+    suspend fun restoreEntry(entry: FoodEntry, folder: FoodFolder? = null) {
         db.withTransaction {
             fastDao.delete(entry.date)
-            foodDao.insertAll(listOf(entry))
+            val folderId = entry.folderId?.let { folderDao.byId(it)?.id ?: folder?.let { f -> folderDao.insert(f) } }
+            foodDao.insertAll(listOf(entry.copy(folderId = folderId)))
         }
     }
 }

@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.FolderRepository
+import app.caloriecount.data.NewEntry
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.db.AppDatabase
@@ -93,8 +95,8 @@ class AddFoodViewModelTest {
     private lateinit var main: kotlinx.coroutines.test.TestDispatcher
     private val created = mutableListOf<AddFoodViewModel>()
 
-    private fun vm(est: CalorieEstimator = FakeEstimator(EstimateResult.Success(emptyList()))) =
-        AddFoodViewModel(date, days, suggestions, est).also { created += it }
+    private fun vm(est: CalorieEstimator = FakeEstimator(EstimateResult.Success(emptyList())), folderId: Long? = null) =
+        AddFoodViewModel(date, days, suggestions, est, folderId).also { created += it }
 
     /** Runs the test dispatcher and waits (real time) for Room's executors until [p] holds. */
     private fun TestScope.settle(v: AddFoodViewModel, p: (AddFoodUiState) -> Boolean): AddFoodUiState {
@@ -333,5 +335,27 @@ class AddFoodViewModelTest {
         settle(v) { it.mode == AddFoodMode.Saved }
         assertEquals(listOf(570, 190), entries().map { it.calories })
         assertEquals(Serving(570, 2.0, 2.0), entries()[0].serving)
+    }
+
+    @Test fun everythingGoesIntoTheFolder() = runTest {
+        val ribeye = days.addEntries(date, listOf(NewEntry("Ribeye", 850)), EntrySource.MANUAL).single()
+        val folder = FolderRepository(db).create("Dinner", listOf(ribeye.id))!!.first
+        val v = vm(FakeEstimator(pizzaLatte), folder.id)
+        v.onTextChange("Banana")
+        v.onManualCaloriesChange("105")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        v.reset()
+        v.onTextChange("pizza and latte")
+        v.estimate()
+        settle(v) { it.mode is AddFoodMode.Review }
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        v.reset()
+        v.addSuggestion(Suggestion("Oatmeal", Serving(300), 3, date))
+        settle(v) { it.mode == AddFoodMode.Saved }
+        val e = entries()
+        assertEquals(listOf("Ribeye", "Banana", "Pizza", "Latte", "Oatmeal"), e.map { it.name })
+        assertTrue(e.all { it.folderId == folder.id })
     }
 }

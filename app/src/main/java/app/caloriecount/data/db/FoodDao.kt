@@ -31,6 +31,9 @@ interface FoodDao {
     @Query("SELECT * FROM food_entry WHERE id = :id")
     suspend fun byId(id: Long): FoodEntry?
 
+    @Query("SELECT * FROM food_entry WHERE folderId = :folderId ORDER BY createdAt, id")
+    suspend fun inFolder(folderId: Long): List<FoodEntry>
+
     @Insert suspend fun insertAll(entries: List<FoodEntry>): List<Long>
     @Update suspend fun update(entry: FoodEntry)
     @Delete suspend fun delete(entry: FoodEntry)

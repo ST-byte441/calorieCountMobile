@@ -1,8 +1,9 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,17 +11,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.serving
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
-import app.caloriecount.domain.formatAmount
+import app.caloriecount.domain.DropAction
+import app.caloriecount.domain.DropTarget
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
@@ -33,7 +41,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DayScreen(
     viewModel: DayViewModel,
-    addFoodSheet: @Composable (date: java.time.LocalDate, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
+    addFoodSheet: @Composable (date: java.time.LocalDate, folderId: Long?, onDismiss: () -> Unit, onSuggestionAdded: (SuggestionAdd) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     backupBanner: @Composable () -> Unit = {},
 ) {
@@ -43,6 +51,47 @@ fun DayScreen(
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<FoodEntry?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    /** The folder the add sheet adds to; null adds outside folders. */
+    var addingTo by remember { mutableStateOf<Long?>(null) }
+    /** The food to pick a folder for, and the foods waiting for a new folder's name. */
+    var moving by remember { mutableStateOf<FoodEntry?>(null) }
+    var naming by remember { mutableStateOf<List<FoodEntry>?>(null) }
+    var renaming by remember { mutableStateOf<FoodFolder?>(null) }
+    val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
+
+    val listState = rememberLazyListState()
+    val drag = remember(listState) { FoodDragState(listState) }
+    drag.targets = remember(s.items) { dropTargets(s.items) }
+    DragAutoScroll(drag)
+    // The message would cover the remove area.
+    LaunchedEffect(drag.removing) { if (drag.removing) snackbar.currentSnackbarData?.dismiss() }
+    val onDrop by rememberUpdatedState { action: DropAction ->
+        when (action) {
+            DropAction.None -> Unit
+            is DropAction.NewFolder -> naming = listOf(action.target, action.dragged)
+            is DropAction.MoveInto -> viewModel.moveToFolder(action.dragged, action.folderId)
+            is DropAction.TakeOut -> viewModel.moveToFolder(action.dragged, null)
+        }
+    }
+
+    fun offerUndo(message: String, undo: () -> Unit) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showUndo(message) == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.folderMessages.collect { m -> offerUndo(m.text) { viewModel.undoFolderChange(m.change) } }
+    }
+
+    val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
+        FoodRow(
+            e, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
+            onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
+            onMove = { moving = e }, onDragStart = { drag.start(e) },
+            modifier = rowModifier.dropHighlight(drag, foodKey = e.id, folderId = e.folderId).alpha(if (drag.dragged?.id == e.id) 0.4f else 1f),
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -69,70 +118,84 @@ fun DayScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Banners and totals scroll with the list, so they can never push "Add food" off a small screen.
-            LazyColumn(Modifier.weight(1f)) {
-                item {
-                    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        backupBanner()
-                        val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        Text(
-                            if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(
-                            progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
-                            color = color,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (s.state != DayState.FAST) Text(s.remaining, color = color)
+        Box(
+            Modifier.padding(padding).padding(16.dp).onGloballyPositioned(drag::onContainer)
+                .pointerInput(drag) { with(drag) { trackPointer { onDrop(it) } } },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Banners and totals scroll with the list, so they can never push "Add food" off a small screen.
+                LazyColumn(Modifier.weight(1f).onGloballyPositioned(drag::onList), state = drag.listState) {
+                    item {
+                        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            backupBanner()
+                            val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                            Text(
+                                if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
+                            LinearProgressIndicator(
+                                progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
+                                color = color,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (s.state != DayState.FAST) Text(s.remaining, color = color)
 
-                        when (s.state) {
-                            DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
-                            DayState.LOGGED -> Unit
-                            else -> {
-                                Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
-                                if (s.state != DayState.FUTURE) {
-                                    OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                            when (s.state) {
+                                DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
+                                DayState.LOGGED -> Unit
+                                else -> {
+                                    Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
+                                    if (s.state != DayState.FUTURE) {
+                                        OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    s.items.forEach { item ->
+                        when (item) {
+                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, Modifier) }
+                            is DayItem.Folder -> {
+                                val folder = item.folder
+                                val open = folder.id in openFolders
+                                item(key = folderKey(folder.id)) {
+                                    FolderRow(
+                                        item, open, onToggle = { viewModel.toggleFolder(folder.id) },
+                                        onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
+                                        modifier = Modifier.dropHighlight(drag, foodKey = null, folderId = folder.id),
+                                    )
+                                }
+                                if (open) {
+                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, Modifier.padding(start = 16.dp)) }
+                                    item(key = addKey(folder.id)) {
+                                        TextButton(
+                                            onClick = { addingTo = folder.id; showAdd = true },
+                                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+                                                .semantics { contentDescription = "Add food to ${folder.name}" },
+                                        ) { Text("+ Add food") }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                items(s.entries, key = { it.id }) { e ->
-                    ListItem(
-                        modifier = Modifier.clickable { editing = e },
-                        headlineContent = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(e.name, Modifier.weight(1f))
-                                Text("${formatCalories(e.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        },
-                        // A second line of its own, so the buttons fit next to long names on narrow screens.
-                        supportingContent = {
-                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AmountStepper(e, onChange = { viewModel.changeAmount(e, it) })
-                                Spacer(Modifier.weight(1f))
-                                TextButton(onClick = {
-                                    viewModel.delete(e)
-                                    scope.launch {
-                                        snackbar.currentSnackbarData?.dismiss()
-                                        val r = snackbar.showUndo("Deleted")
-                                        if (r == SnackbarResult.ActionPerformed) viewModel.undoDelete()
-                                    }
-                                }) { Text("Delete") }
-                            }
-                        },
-                    )
-                }
-            }
 
-            Button(
-                onClick = { if (viewModel.requestAddFood()) showAdd = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("+ Add food") }
+                val removing = drag.dragged?.folderId != null
+                Button(
+                    onClick = { if (!removing) { addingTo = null; if (viewModel.requestAddFood()) showAdd = true } },
+                    colors = if (removing) {
+                        val over = drag.action is DropAction.TakeOut
+                        ButtonDefaults.buttonColors(
+                            containerColor = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
+                            contentColor = if (over) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    } else ButtonDefaults.buttonColors(),
+                    modifier = Modifier.fillMaxWidth().onGloballyPositioned(drag::onRemoveArea),
+                ) { Text(if (removing) "Remove from folder" else "+ Add food") }
+            }
+            DraggedFood(drag)
         }
     }
 
@@ -155,13 +218,31 @@ fun DayScreen(
     }
 
     if (showAdd) {
-        addFoodSheet(s.date, { showAdd = false }) { added ->
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showUndo("Added")
-                if (r == SnackbarResult.ActionPerformed) viewModel.undoAdded(added)
-            }
+        addFoodSheet(s.date, addingTo, { showAdd = false }) { added ->
+            offerUndo("Added") { viewModel.undoAdded(added) }
         }
+    }
+
+    moving?.let { e ->
+        MoveToFolderDialog(
+            s.items.filterIsInstance<DayItem.Folder>().map { it.folder }, e.folderId,
+            onPick = { viewModel.moveToFolder(e, it); moving = null },
+            onNew = { naming = listOf(e); moving = null }, onCancel = { moving = null },
+        )
+    }
+
+    naming?.let { foods ->
+        FolderNameDialog(
+            "New folder", "", "Create",
+            onConfirm = { viewModel.createFolder(it, foods); naming = null }, onCancel = { naming = null },
+        )
+    }
+
+    renaming?.let { f ->
+        FolderNameDialog(
+            "Rename folder", f.name, "Save",
+            onConfirm = { viewModel.renameFolder(f.id, it); renaming = null }, onCancel = { renaming = null },
+        )
     }
 
     editing?.let { e ->
@@ -170,6 +251,7 @@ fun DayScreen(
         var cal by remember(e.id) { mutableStateOf(texts.first) }
         var per by remember(e.id) { mutableStateOf(texts.second) }
         var amount by remember(e.id) { mutableStateOf(texts.third) }
+        val valid = name.isNotBlank() && parseServing(cal, per, amount) != null
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text("Edit entry") },
@@ -177,12 +259,16 @@ fun DayScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
+                    // Saves first, so nothing typed here is lost.
+                    TextButton(
+                        onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) { editing = null; moving = e } }, enabled = valid,
+                    ) { Text("Move to folder") }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = { if (viewModel.updateEntry(e, name, cal, per, amount)) editing = null },
-                    enabled = name.isNotBlank() && parseServing(cal, per, amount) != null,
+                    enabled = valid,
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
@@ -194,21 +280,34 @@ fun DayScreen(
 private suspend fun SnackbarHostState.showUndo(message: String): SnackbarResult =
     showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
 
+/** Outlines what the dragged food would join: the food it was dropped on, or a folder and the foods in it. */
 @Composable
-private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArrowButton(
-            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
-        )
-        Text(
-            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
-        )
-        ArrowButton(
-            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
-        )
+private fun Modifier.dropHighlight(drag: FoodDragState, foodKey: Long?, folderId: Long?): Modifier {
+    val on = when (val action = drag.action) {
+        is DropAction.NewFolder -> action.target.id == foodKey
+        is DropAction.MoveInto -> action.folderId == folderId
+        else -> false
+    }
+    return if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else this
+}
+
+private fun dropTargets(items: List<DayItem>): Map<String, DropTarget> = buildMap {
+    items.forEach { item ->
+        when (item) {
+            is DayItem.Food -> put(foodKey(item.entry.id), DropTarget.OnFood(item.entry))
+            is DayItem.Folder -> {
+                put(folderKey(item.folder.id), DropTarget.OnFolder(item.folder.id))
+                put(addKey(item.folder.id), DropTarget.OnFolder(item.folder.id))
+                item.entries.forEach { put(foodKey(it.id), DropTarget.OnFood(it)) }
+            }
+        }
     }
 }
+
+/** Row keys of the day's list. */
+internal fun foodKey(id: Long) = "food-$id"
+internal fun folderKey(id: Long) = "folder-$id"
+internal fun addKey(folderId: Long) = "add-$folderId"
 
 @Composable
 fun BackupFailureBanner(onFix: () -> Unit, onDismiss: () -> Unit) {

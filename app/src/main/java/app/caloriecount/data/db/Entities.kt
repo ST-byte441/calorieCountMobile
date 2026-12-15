@@ -26,6 +26,17 @@ data class FoodEntry(
     @ColumnInfo(defaultValue = "1") val amount: Double = 1.0,
     /** What one helping was. Differs from [amount] once repeats are added, and is what suggestions offer again. */
     @ColumnInfo(defaultValue = "1") val portion: Double = amount,
+    /** The [FoodFolder] this is in, on the same date; null when it's on its own. */
+    val folderId: Long? = null,
+)
+
+/** Groups foods of one day. A folder without foods is deleted; FolderRepository keeps these rules. */
+@Entity(tableName = "food_folder", indices = [Index("date")])
+data class FoodFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val name: String,
+    val createdAt: Instant,
 )
 
 val FoodEntry.serving: Serving get() = Serving(labelCalories, labelPer, amount)

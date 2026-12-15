@@ -59,6 +59,8 @@ class AddFoodViewModel(
     private val days: DayRepository,
     private val suggestionRepo: SuggestionRepository,
     private val estimator: CalorieEstimator,
+    /** The folder everything is added to; null adds outside folders. */
+    private val folderId: Long? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false)))
     val state: StateFlow<AddFoodUiState> = _state.asStateFlow()
@@ -177,7 +179,7 @@ class AddFoodViewModel(
         val gen = generation
         viewModelScope.launch {
             try {
-                days.addEntries(date, items, source)
+                days.addEntries(date, items, source, folderId)
                 // Entries stay saved even if the sheet was reset meanwhile; only touch state for the same opening.
                 if (gen == generation) update { it.copy(mode = AddFoodMode.Saved) }
             } catch (e: Throwable) {
@@ -193,7 +195,7 @@ class AddFoodViewModel(
         val gen = generation
         viewModelScope.launch {
             try {
-                val added = days.addSuggestion(date, s.name, s.serving)
+                val added = days.addSuggestion(date, s.name, s.serving, folderId)
                 if (gen == generation) {
                     _lastAdded.value = added
                     update { it.copy(mode = AddFoodMode.Saved) }

@@ -84,6 +84,37 @@ class BackupRepositoryTest {
         assertEquals(Serving(200), e.serving)
     }
 
+    @Test fun version2FileImports() = runTest {
+        val text = """{"formatVersion": 2, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [
+            {"id": 4, "date": "2026-12-10", "name": "Dumplings", "calories": 625, "source": "MANUAL", "createdAt": "2026-12-10T08:00:00Z",
+             "labelCalories": 500, "labelPer": 4.0, "amount": 5.0, "portion": 5.0}
+            ], "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val db = newDb()
+        BackupRepository(db, newSettings("v2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        val e = db.foodDao().all().single()
+        assertEquals(625 to Serving(500, 4.0, 5.0), e.calories to e.serving)
+        assertNull(e.folderId)
+    }
+
+    @Test fun foldersRoundTripAndReplaceOldOnes() = runTest {
+        val day = LocalDate.of(2026, 12, 10)
+        val created = Instant.parse("2026-12-10T08:00:00Z")
+        val folders = listOf(FoodFolder(3, day, "Snacks", created), FoodFolder(8, day, "Snacks", created))
+        val foods = listOf<Long?>(3, 8, 3, null).mapIndexed { i, f ->
+            FoodEntry(i + 1L, day, "Food $i", 100, EntrySource.MANUAL, created, folderId = f)
+        }
+        val db1 = newDb()
+        db1.folderDao().insertAll(folders)
+        db1.foodDao().insertAll(foods)
+        val text = BackupCodec.encode(BackupRepository(db1, newSettings("f1")).snapshot(now))
+        val db2 = newDb()
+        db2.folderDao().insert(FoodFolder(8, day, "Old", created))
+        BackupRepository(db2, newSettings("f2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(folders, db2.folderDao().all())
+        assertEquals(foods, db2.foodDao().all())
+    }
+
     @Test fun servingsRoundTrip() = runTest {
         val db1 = newDb()
         val e = FoodEntry(1, LocalDate.of(2026, 12, 10), "Dumplings", 0, EntrySource.MANUAL, Instant.parse("2026-12-10T08:00:00Z"))
