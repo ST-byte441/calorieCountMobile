@@ -33,8 +33,31 @@ class BackupCodecTest {
     }
 
     @Test fun newerVersionRejected() {
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 5))))
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 5, "somethingNew": true}"""))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 6))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 6, "somethingNew": true}"""))
+    }
+
+    @Test fun format5AllowsSeveralWeighInsPerDate() {
+        val f = file(weights = listOf(
+            WeightDto("2026-12-01", 180.0),
+            WeightDto("2026-12-01", 181.0, "06:58"),
+            WeightDto("2026-12-01", 179.5, "21:05"),
+        ))
+        assertEquals(DecodeResult.Ok(f), BackupCodec.decode(BackupCodec.encode(f)))
+    }
+
+    @Test fun rejectsBadTime() {
+        for (t in listOf("7:05", "24:00", "ab:cd", "12:60")) {
+            assertEquals(t, DecodeResult.Invalid, BackupCodec.decode(BackupCodec.encode(file(weights = listOf(WeightDto("2026-12-01", 180.0, t))))))
+        }
+    }
+
+    @Test fun format4WeightsDecodeUntimed() {
+        val text = """{"formatVersion": 4, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [],
+            "fastDays": [], "weights": [{"date": "2026-12-01", "weightLb": 180.5}], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val r = BackupCodec.decode(text) as DecodeResult.Ok
+        assertEquals(listOf(WeightDto("2026-12-01", 180.5, null)), r.file.weights)
     }
 
     @Test fun invalidInputs() {
@@ -46,7 +69,6 @@ class BackupCodecTest {
             "[]",
             """{"formatVersion": 1}""",
             BackupCodec.encode(file(version = 0)),
-            BackupCodec.encode(file(weights = listOf(WeightDto("2026-12-01", 180.0), WeightDto("2026-12-01", 181.0)))),
             BackupCodec.encode(file(fasts = listOf("2026-12-10"))),
             BackupCodec.encode(file(fasts = listOf("2026-12-09", "2026-12-09"))),
             BackupCodec.encode(file(goals = listOf(GoalDto("2026-01-01", 2000), GoalDto("2026-01-01", 1900)))),
