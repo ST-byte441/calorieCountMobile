@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,13 +41,13 @@ import java.time.LocalDate
 class FolderDragTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun seed(foods: List<String>, folder: String? = null, inside: List<String> = emptyList()) {
+    private fun seed(foods: List<String>, folder: String? = null, inside: List<String> = emptyList(), shows: String = folder ?: foods.first()) {
         val container = (rule.activity.application as CalorieApp).container
         runBlocking(Dispatchers.IO) {
             val rows = container.days.addEntries(LocalDate.now(), foods.map { NewEntry(it, 100) }, EntrySource.MANUAL)
             if (folder != null) container.folders.create(folder, rows.filter { it.name in inside }.map { it.id })
         }
-        await(folder ?: foods.first())
+        await(shows)
     }
 
     private fun stored(): List<FoodEntry> {
@@ -206,6 +208,7 @@ class FolderDragTest {
         tap("Dinner")
         await("Salad")
         pickUp(spot("Salad"))
+        dragTo(spot("Salad") + Offset(0f, 60f))
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText("Moved to Dinner").assertDoesNotExist()
         touch { up() }
@@ -219,5 +222,60 @@ class FolderDragTest {
         dragTo(bounds(rule.onRoot()).bottomCenter - Offset(0f, 20f))
         touch { up() }
         await("Removed from Dinner")
+    }
+
+    /** Otherwise resting a finger on a row would throw away the Undo for a deleted food. */
+    @Test fun undoMessageStaysWhenNothingCouldBeRemoved() {
+        seed(listOf("Ribeye", "Salad", "Coffee"), folder = "Dinner", inside = listOf("Ribeye"))
+        drag("Salad", "Dinner")
+        await("Moved to Dinner")
+        tap("Dinner")
+        await("Salad")
+        pickUp(spot("Salad")) // in a folder, but not moved
+        rule.mainClock.advanceTimeBy(1_000)
+        touch { up() }
+        rule.onNodeWithText("Moved to Dinner").assertIsDisplayed()
+        pickUp(spot("Coffee")) // moved, but not in a folder
+        dragTo(spot("Coffee") + Offset(0f, 40f))
+        rule.mainClock.advanceTimeBy(1_000)
+        touch { up() }
+        rule.onNodeWithText("Moved to Dinner").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w800dp-h360dp-xhdpi")
+    fun middleOfAShortListDoesNotScroll() {
+        seed(many, shows = "2,000 Cal")
+        val top = bounds(rule.onNodeWithContentDescription("Previous day")).bottom
+        val bottom = bounds(rule.onNodeWithText("+ Add food")).top
+        fun visible() = many.filter { name ->
+            rule.onAllNodesWithText(name).fetchSemanticsNodes().any { it.boundsInRoot.run { this.bottom > top && this.top < bottom && height > 0 } }
+        }
+        // Scroll to the middle of the day, then pick up whichever food is under the finger.
+        val at = Offset(600f, (top + bottom) / 2)
+        repeat(4) {
+            touch { down(at + Offset(0f, 60f)); repeat(5) { moveBy(Offset(0f, -40f)) }; advanceEventTime(300); move(); up() }
+            rule.waitForIdle()
+        }
+        pickUp(at)
+        dragTo(at + Offset(200f, 0f))
+        val before = visible()
+        assertTrue("the list scrolled away while the food was held in the middle", before.isNotEmpty())
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals(before, visible())
+        touch { cancel() }
+    }
+
+    @Test fun scrollPositionIsKept() {
+        seed(many)
+        touch { down(Offset(300f, 1200f)); repeat(10) { moveBy(Offset(0f, -60f)) }; up() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Food 1").assertDoesNotExist()
+        tap("Trends")
+        tap("Today")
+        rule.onNodeWithText("Goal: 2,000").assertDoesNotExist()
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Delete").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Goal: 2,000").assertDoesNotExist()
     }
 }

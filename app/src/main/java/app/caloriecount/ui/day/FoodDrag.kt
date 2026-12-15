@@ -80,6 +80,9 @@ class FoodDragState(val listState: LazyListState) {
         if (food == null || !moved) DropAction.None else dropAction(food, target)
     }
 
+    /** True once a food from a folder is really on the move, so it may be headed for the remove area. */
+    val removing: Boolean by derivedStateOf { moved && dragged?.folderId != null }
+
     fun onContainer(c: LayoutCoordinates) { container = c }
     fun onList(c: LayoutCoordinates) { boundsOf(c)?.let { listBounds = it } }
     fun onRemoveArea(c: LayoutCoordinates) { boundsOf(c)?.let { removeBounds = it } }
@@ -127,11 +130,14 @@ class FoodDragState(val listState: LazyListState) {
     }
 
     /** -1 or 1 while a dragged food is held near the top or bottom of the list, else 0. */
-    fun edge(zone: Float): Int = when {
-        dragged == null || !moved || target == DropTarget.RemoveArea -> 0
-        position.y < listBounds.top + zone -> -1
-        position.y > listBounds.bottom - zone -> 1
-        else -> 0
+    fun edge(maxZone: Float): Int {
+        val zone = minOf(maxZone, listBounds.height / 4) // leaves a still middle on short screens
+        return when {
+            dragged == null || !moved || target == DropTarget.RemoveArea -> 0
+            position.y < listBounds.top + zone -> -1
+            position.y > listBounds.bottom - zone -> 1
+            else -> 0
+        }
     }
 }
 

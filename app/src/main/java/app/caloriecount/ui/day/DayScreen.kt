@@ -3,7 +3,7 @@ package app.caloriecount.ui.day
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -59,11 +59,12 @@ fun DayScreen(
     var renaming by remember { mutableStateOf<FoodFolder?>(null) }
     val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
 
-    val drag = remember { FoodDragState(LazyListState()) }
+    val listState = rememberLazyListState()
+    val drag = remember(listState) { FoodDragState(listState) }
     drag.targets = remember(s.items) { dropTargets(s.items) }
     DragAutoScroll(drag)
     // The message would cover the remove area.
-    LaunchedEffect(drag.dragged != null) { if (drag.dragged != null) snackbar.currentSnackbarData?.dismiss() }
+    LaunchedEffect(drag.removing) { if (drag.removing) snackbar.currentSnackbarData?.dismiss() }
     val onDrop by rememberUpdatedState { action: DropAction ->
         when (action) {
             DropAction.None -> Unit
