@@ -12,3 +12,5 @@ keystore.properties
 .cxx
 .kotlin/
 .env
+# Local instructions for Claude Code; kept out of the repository
+CLAUDE.md
