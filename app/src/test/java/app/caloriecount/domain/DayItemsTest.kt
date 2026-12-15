@@ -49,4 +49,23 @@ class DayItemsTest {
     }
 
     @Test fun emptyFolderIsLeftOut() = assertEquals(emptyList<DayItem>(), buildDayItems(emptyList(), listOf(folder(1))))
+
+    private fun at(id: Long, position: Int, seconds: Long, folderId: Long? = null) =
+        FoodEntry(id, date, "F$id", 100, EntrySource.MANUAL, Instant.ofEpochSecond(seconds), folderId = folderId, position = position)
+
+    @Test fun ordersByPositionThenTime() {
+        val a = at(1, 2, 1); val b = at(2, 0, 5); val c = at(3, 0, 3)
+        assertEquals(listOf(c, b, a).map { DayItem.Food(it) }, buildDayItems(listOf(a, b, c), emptyList()))
+    }
+
+    @Test fun duplicatePositionsBreakByCreatedAtThenId() {
+        val a = at(3, 0, 1); val b = at(1, 0, 2); val c = at(2, 0, 2)
+        assertEquals(listOf(a, b, c).map { DayItem.Food(it) }, buildDayItems(listOf(c, b, a), emptyList()))
+    }
+
+    @Test fun folderFoodsOrderedByPosition() {
+        val a = at(1, 1, 1, 7); val b = at(2, 0, 2, 7)
+        val items = buildDayItems(listOf(a, b), listOf(folder(7)))
+        assertEquals(listOf(b, a), (items.single() as DayItem.Folder).entries)
+    }
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.DragItem
 import app.caloriecount.domain.DropAction
 import app.caloriecount.domain.DropTarget
 import app.caloriecount.domain.dropAction
@@ -77,7 +78,7 @@ class FoodDragState(val listState: LazyListState) {
     /** What letting go now would do. */
     val action: DropAction by derivedStateOf {
         val food = dragged
-        if (food == null || !moved) DropAction.None else dropAction(food, target)
+        if (food == null || !moved) DropAction.None else dropAction(DragItem.Food(food), target, emptyList())
     }
 
     /** True once a food from a folder is really on the move, so it may be headed for the remove area. */

@@ -29,6 +29,7 @@ import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.DropAction
 import app.caloriecount.domain.DropTarget
+import app.caloriecount.domain.Zone
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
@@ -67,7 +68,7 @@ fun DayScreen(
     LaunchedEffect(drag.removing) { if (drag.removing) snackbar.currentSnackbarData?.dismiss() }
     val onDrop by rememberUpdatedState { action: DropAction ->
         when (action) {
-            DropAction.None -> Unit
+            DropAction.None, is DropAction.Insert -> Unit
             is DropAction.NewFolder -> naming = listOf(action.target, action.dragged)
             is DropAction.MoveInto -> viewModel.moveToFolder(action.dragged, action.folderId)
             is DropAction.TakeOut -> viewModel.moveToFolder(action.dragged, null)
@@ -294,11 +295,11 @@ private fun Modifier.dropHighlight(drag: FoodDragState, foodKey: Long?, folderId
 private fun dropTargets(items: List<DayItem>): Map<String, DropTarget> = buildMap {
     items.forEach { item ->
         when (item) {
-            is DayItem.Food -> put(foodKey(item.entry.id), DropTarget.OnFood(item.entry))
+            is DayItem.Food -> put(foodKey(item.entry.id), DropTarget.OnFood(item.entry, Zone.MIDDLE))
             is DayItem.Folder -> {
-                put(folderKey(item.folder.id), DropTarget.OnFolder(item.folder.id))
-                put(addKey(item.folder.id), DropTarget.OnFolder(item.folder.id))
-                item.entries.forEach { put(foodKey(it.id), DropTarget.OnFood(it)) }
+                put(folderKey(item.folder.id), DropTarget.OnFolder(item.folder.id, true, Zone.MIDDLE))
+                put(addKey(item.folder.id), DropTarget.OnFolder(item.folder.id, true, Zone.MIDDLE))
+                item.entries.forEach { put(foodKey(it.id), DropTarget.OnFood(it, Zone.MIDDLE)) }
             }
         }
     }

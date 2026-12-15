@@ -11,16 +11,21 @@ sealed interface DayItem {
     }
 }
 
+private val entryOrder = compareBy<FoodEntry>({ it.position }, { it.createdAt }, { it.id })
+private val timeAdded = compareBy<FoodEntry>({ it.createdAt }, { it.id })
+
 /**
- * Puts each folder where its first food is; [entries] must be in the order they were logged.
- * A food whose folder is missing is shown on its own, so no food is ever hidden.
+ * Orders the main list by position, then time added. A folder uses its own position and its earliest food's time;
+ * the foods in it go by position, then time added. A food whose folder is missing is shown on its own, so no food is ever hidden.
  */
 fun buildDayItems(entries: List<FoodEntry>, folders: List<FoodFolder>): List<DayItem> {
     val byId = folders.associateBy { it.id }
     val contents = entries.filter { it.folderId in byId }.groupBy { it.folderId }
-    return entries.mapNotNull { entry ->
-        val folder = byId[entry.folderId] ?: return@mapNotNull DayItem.Food(entry)
-        val foods = contents.getValue(entry.folderId)
-        if (foods.first() === entry) DayItem.Folder(folder, foods) else null
-    }
+    class Row(val item: DayItem, val position: Int, val first: FoodEntry)
+    val rows = entries.filter { it.folderId !in byId }.map { Row(DayItem.Food(it), it.position, it) } +
+        contents.entries.map { (id, foods) ->
+            id!!
+            Row(DayItem.Folder(byId.getValue(id), foods.sortedWith(entryOrder)), byId.getValue(id).position, foods.minWith(timeAdded))
+        }
+    return rows.sortedWith(compareBy<Row>({ it.position }, { it.first.createdAt }, { it.first.id })).map { it.item }
 }
