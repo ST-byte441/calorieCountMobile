@@ -12,11 +12,15 @@ interface FolderDao {
     @Query("SELECT * FROM food_folder WHERE date = :date ORDER BY createdAt, id")
     fun observeForDate(date: LocalDate): Flow<List<FoodFolder>>
 
+    @Query("SELECT * FROM food_folder WHERE date = :date ORDER BY createdAt, id")
+    suspend fun forDate(date: LocalDate): List<FoodFolder>
+
     @Query("SELECT * FROM food_folder WHERE id = :id")
     suspend fun byId(id: Long): FoodFolder?
 
     @Insert suspend fun insert(folder: FoodFolder): Long
     @Update suspend fun update(folder: FoodFolder)
+    @Update suspend fun updateAll(folders: List<FoodFolder>)
 
     /** Removes folders that no food points to. */
     @Query("DELETE FROM food_folder WHERE id NOT IN (SELECT folderId FROM food_entry WHERE folderId IS NOT NULL)")

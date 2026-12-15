@@ -58,6 +58,7 @@ fun SettingsScreen(
     val goal by vm.currentGoal.collectAsStateWithLifecycle()
     val goalError by vm.goalError.collectAsStateWithLifecycle()
     val goalWeightError by vm.goalWeightError.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val apiKeyLabel by vm.apiKeyLabel.collectAsStateWithLifecycle()
     val importState by vm.importState.collectAsStateWithLifecycle()
     val exportMessage by vm.exportMessage.collectAsStateWithLifecycle()
@@ -142,6 +143,9 @@ fun SettingsScreen(
         } else {
             OutlinedButton(onClick = { editingKey = true }) { Text("Add API key") }
         }
+
+        HorizontalDivider()
+        TagsSection(tags, onSave = vm::saveTag, onDelete = vm::deleteTag, onMove = vm::moveTag)
 
         HorizontalDivider()
         Text("Backup", style = MaterialTheme.typography.titleMedium)

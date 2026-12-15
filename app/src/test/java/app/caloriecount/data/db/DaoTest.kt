@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caloriecount.domain.STARTER_TAGS
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -89,5 +90,31 @@ class DaoTest {
             listOf("Latte, 16 fl oz"),
             db.suggestionDao().matchingEntries("lat*").map { it.name },
         )
+    }
+
+    @Test
+    fun freshDatabaseHasStarterTags() = runTest {
+        // The in-memory builder in setUp has no callback; use the real builder path.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fresh = buildDatabase(context)
+        try {
+            val tags = fresh.tagDao().all()
+            assertEquals(STARTER_TAGS, tags.map { it.emoji to it.name })
+            assertEquals((0..11).toList(), tags.map { it.position })
+        } finally {
+            fresh.close()
+            context.deleteDatabase("calories.db")
+        }
+    }
+
+    @Test
+    fun clearTagUntagsOnlyThatTag() = runTest {
+        val a = db.tagDao().insert(FoodTag(emoji = "A", name = "a", position = 0))
+        val b = db.tagDao().insert(FoodTag(emoji = "B", name = "b", position = 1))
+        db.foodDao().insertAll(
+            listOf(entry(dec10, "x", 1).copy(tagId = a), entry(dec10, "y", 1).copy(tagId = b), entry(dec10, "z", 1)),
+        )
+        db.foodDao().clearTag(a)
+        assertEquals(listOf(null, b, null), db.foodDao().all().map { it.tagId })
     }
 }

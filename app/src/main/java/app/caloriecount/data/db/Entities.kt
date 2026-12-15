@@ -28,6 +28,10 @@ data class FoodEntry(
     @ColumnInfo(defaultValue = "1") val portion: Double = amount,
     /** The [FoodFolder] this is in, on the same date; null when it's on its own. */
     val folderId: Long? = null,
+    /** Place in its folder, or among the day's top-level items when it's on its own. */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    /** The [FoodTag] on this food, if any. */
+    val tagId: Long? = null,
 )
 
 /** Groups foods of one day. A folder without foods is deleted; FolderRepository keeps these rules. */
@@ -37,6 +41,16 @@ data class FoodFolder(
     val date: LocalDate,
     val name: String,
     val createdAt: Instant,
+    /** Place among the day's top-level items. */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
+)
+
+@Entity(tableName = "food_tag")
+data class FoodTag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val emoji: String,
+    val name: String,
+    val position: Int,
 )
 
 val FoodEntry.serving: Serving get() = Serving(labelCalories, labelPer, amount)

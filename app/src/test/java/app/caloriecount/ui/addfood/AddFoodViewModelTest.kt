@@ -9,6 +9,7 @@ import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
+import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.serving
@@ -40,7 +41,9 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 private class FakeEstimator(var result: EstimateResult) : CalorieEstimator {
-    override suspend fun estimate(description: String) = result
+    var lastTags: List<String>? = null
+    override suspend fun estimate(description: String, tags: List<String>): EstimateResult { lastTags = tags; return result }
+    override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>) = result
 }
 
 private class CountingSuggestions(db: AppDatabase, today: Today) : SuggestionRepository(db, today) {
@@ -96,7 +99,7 @@ class AddFoodViewModelTest {
     private val created = mutableListOf<AddFoodViewModel>()
 
     private fun vm(est: CalorieEstimator = FakeEstimator(EstimateResult.Success(emptyList())), folderId: Long? = null) =
-        AddFoodViewModel(date, days, suggestions, est, folderId).also { created += it }
+        AddFoodViewModel(date, days, suggestions, est, TagRepository(db), folderId).also { created += it }
 
     /** Runs the test dispatcher and waits (real time) for Room's executors until [p] holds. */
     private fun TestScope.settle(v: AddFoodViewModel, p: (AddFoodUiState) -> Boolean): AddFoodUiState {
@@ -357,5 +360,75 @@ class AddFoodViewModelTest {
         val e = entries()
         assertEquals(listOf("Ribeye", "Banana", "Pizza", "Latte", "Oatmeal"), e.map { it.name })
         assertTrue(e.all { it.folderId == folder.id })
+    }
+
+    private suspend fun seedTagged(): Pair<Long, Long> {
+        val tags = TagRepository(db)
+        tags.add("\uD83E\uDD64", "Drink")
+        tags.add("\u2615", "Coffee")
+        val (drink, coffee) = tags.observeAll().first().map { it.id }
+        days.addEntries(LocalDate.of(2026, 12, 10), listOf(NewEntry("Latte", Serving(190), drink)), EntrySource.MANUAL)
+        return drink to coffee
+    }
+
+    @Test fun manualFieldsPickUpRememberedTag() = runTest {
+        val (drink, _) = seedTagged()
+        val v = vm()
+        v.onTextChange("Latte")
+        val s = settle(v) { it.manualTagId != null }
+        assertEquals(drink, s.manualTagId)
+        assertEquals(2, s.tags.size)
+        v.onManualCaloriesChange("190")
+        v.save()
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(drink, entries().single().tagId)
+    }
+
+    @Test fun ownersPickIsNotOverwritten() = runTest {
+        val (_, coffee) = seedTagged()
+        val v = vm()
+        v.onManualTagChange(coffee)
+        v.onTextChange("Latte")
+        settle(v) { suggestions.finished.get() >= 2 }
+        advanceUntilIdle()
+        assertEquals(coffee, v.state.value.manualTagId)
+        v.onManualTagChange(null) // picking None is also a pick
+        v.onTextChange("Latte ")
+        settle(v) { suggestions.finished.get() >= 3 }
+        assertNull(v.state.value.manualTagId)
+    }
+
+    @Test fun suggestionAddKeepsItsTag() = runTest {
+        val (drink, _) = seedTagged()
+        val v = vm()
+        val sug = suggestions.suggest("Latte").single()
+        assertEquals(drink, sug.tagId)
+        v.addSuggestion(sug)
+        settle(v) { it.mode == AddFoodMode.Saved }
+        assertEquals(drink, entries().single().tagId)
+    }
+
+    @Test fun reviewItemsStartWithRememberedTag() = runTest {
+        val (drink, _) = seedTagged()
+        val v = vm(FakeEstimator(EstimateResult.Success(listOf(EstimatedItem("Latte", 190), EstimatedItem("Toast", 80)))))
+        v.onTextChange("latte and toast")
+        v.estimate()
+        val items = (settle(v) { it.mode is AddFoodMode.Review }.mode as AddFoodMode.Review).items
+        assertEquals(listOf<Long?>(drink, null), items.map { it.tagId })
+    }
+
+    @Test fun rememberedTagBeatsAiGuess() = runTest {
+        val (drink, coffee) = seedTagged()
+        val est = FakeEstimator(
+            EstimateResult.Success(
+                listOf(EstimatedItem("Latte", Serving(190), "Coffee"), EstimatedItem("Espresso", Serving(5), "coffee"), EstimatedItem("Toast", Serving(80), "Dessert")),
+            ),
+        )
+        val v = vm(est)
+        v.onTextChange("latte espresso toast")
+        v.estimate()
+        val items = (settle(v) { it.mode is AddFoodMode.Review }.mode as AddFoodMode.Review).items
+        assertEquals(listOf<Long?>(drink, coffee, null), items.map { it.tagId })
+        assertEquals(listOf("Drink", "Coffee"), est.lastTags)
     }
 }

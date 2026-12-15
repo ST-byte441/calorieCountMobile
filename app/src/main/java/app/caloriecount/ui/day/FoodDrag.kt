@@ -23,6 +23,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -31,26 +34,30 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.DayItem
+import app.caloriecount.domain.DragItem
 import app.caloriecount.domain.DropAction
 import app.caloriecount.domain.DropTarget
+import app.caloriecount.domain.ItemRef
+import app.caloriecount.domain.Zone
 import app.caloriecount.domain.dropAction
+import app.caloriecount.domain.order
 import app.caloriecount.ui.format.formatCalories
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 /**
- * A food being dragged over the day's list. A row starts the drag with [start], but the pointer is followed on the
- * container around the list ([trackPointer]), because the row itself can scroll out of the list during the drag.
- * All positions are in the container.
+ * A food or folder being dragged over the day's list. Its handle starts the drag with [start] ([dragHandle]), but the
+ * pointer is followed on the container around the list ([trackPointer]), because the row itself can scroll out of the
+ * list during the drag. All positions are in the container.
  */
 @Stable
 class FoodDragState(val listState: LazyListState) {
-    var dragged by mutableStateOf<FoodEntry?>(null)
-        private set
+    /** Set as soon as a handle is touched; it only counts as a drag once the finger moves. */
+    private var held by mutableStateOf<DragItem?>(null)
     var position by mutableStateOf(Offset.Zero)
         private set
-    /** False until the finger really moves, so a long press alone never scrolls or drops. */
+    /** False until the finger really moves, so a touch alone never scrolls, drops or shows anything. */
     private var moved by mutableStateOf(false)
     private var startedAt = Offset.Zero
     private var fingerDown = false
@@ -59,45 +66,80 @@ class FoodDragState(val listState: LazyListState) {
     private var listBounds by mutableStateOf(Rect.Zero)
     private var removeBounds by mutableStateOf(Rect.Zero)
 
-    /** What each row key stands for; set by the screen. */
-    var targets: Map<String, DropTarget> by mutableStateOf(emptyMap())
+    /** The day's list and the folders shown open; set by the screen. */
+    var items: List<DayItem> by mutableStateOf(emptyList())
+    var open: Set<Long> by mutableStateOf(emptySet())
 
-    private val target: DropTarget? by derivedStateOf {
-        when {
-            // Also below the button, where nothing else could be meant.
-            dragged?.folderId != null && position.y >= removeBounds.top -> DropTarget.RemoveArea
-            !listBounds.contains(position) -> null
-            else -> {
-                val y = position.y - listBounds.top
-                listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { targets[it.key] }
-            }
+    /** What each row key stands for, before the finger's place on the row is known. */
+    private val targets: Map<String, DropTarget> by derivedStateOf { rowTargets(items, open) }
+
+    /** The item on the move, once the finger has moved. */
+    val dragged: DragItem? by derivedStateOf { held.takeIf { moved } }
+
+    private val target: DropTarget? by derivedStateOf { findTarget() }
+
+    private fun findTarget(): DropTarget? {
+        val item = held ?: return null
+        // Also below the button, where nothing else could be meant.
+        if (item.folderId() != null && position.y >= removeBounds.top) return DropTarget.RemoveArea
+        if (!listBounds.contains(position)) return null
+        val y = position.y - listBounds.top
+        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return null
+        val base = targets[row.key] ?: return null
+        val part = (y - row.offset) / row.size
+        val zone = when {
+            part < 0.25f -> Zone.TOP
+            part > 0.75f -> Zone.BOTTOM
+            // A folder can't be grouped, so it goes above or below, whichever half is nearer.
+            item is DragItem.Folder -> if (part < 0.5f) Zone.TOP else Zone.BOTTOM
+            else -> Zone.MIDDLE
         }
+        return base.at(zone)
     }
 
     /** What letting go now would do. */
     val action: DropAction by derivedStateOf {
-        val food = dragged
-        if (food == null || !moved) DropAction.None else dropAction(food, target)
+        val item = held
+        if (item == null || !moved) DropAction.None else dropAction(item, target, items)
+    }
+
+    /** The row key and edge where the line showing an insert goes; null when letting go would not insert. */
+    val insertLine: Pair<String, Zone>? by derivedStateOf { (action as? DropAction.Insert)?.let { lineFor(it) } }
+
+    private fun lineFor(insert: DropAction.Insert): Pair<String, Zone>? {
+        val order = items.order()
+        val folderId = insert.dest.folderId
+        if (folderId != null) {
+            val rest = order.inFolders[folderId].orEmpty().filter { ItemRef.Food(it) != insert.ref }
+            return (rest.getOrNull(insert.dest.index)?.let { foodKey(it) } ?: addKey(folderId)) to Zone.TOP
+        }
+        val rest = order.top.filter { it != insert.ref }
+        rest.getOrNull(insert.dest.index)?.let { return keyOf(it) to Zone.TOP }
+        return when (val last = rest.lastOrNull()) {
+            null -> null
+            is ItemRef.Folder -> (if (last.id in open) addKey(last.id) else folderKey(last.id)) to Zone.BOTTOM
+            is ItemRef.Food -> foodKey(last.id) to Zone.BOTTOM
+        }
     }
 
     /** True once a food from a folder is really on the move, so it may be headed for the remove area. */
-    val removing: Boolean by derivedStateOf { moved && dragged?.folderId != null }
+    val removing: Boolean by derivedStateOf { moved && held?.folderId() != null }
 
     fun onContainer(c: LayoutCoordinates) { container = c }
     fun onList(c: LayoutCoordinates) { boundsOf(c)?.let { listBounds = it } }
     fun onRemoveArea(c: LayoutCoordinates) { boundsOf(c)?.let { removeBounds = it } }
     private fun boundsOf(c: LayoutCoordinates): Rect? = container?.takeIf { it.isAttached }?.localBoundingBoxOf(c)
 
-    /** False when no finger is down, as when a screen reader asks for a long press. */
-    fun start(entry: FoodEntry): Boolean {
-        if (!fingerDown) return false
+    /** False when no finger is down, as when a screen reader activates the handle. */
+    fun start(item: DragItem): Boolean {
+        if (!fingerDown || held != null) return false
         startedAt = position
         moved = false
-        dragged = entry
+        held = item
         return true
     }
 
-    private fun end() { dragged = null }
+    private fun end() { held = null; moved = false }
 
     /** Follows one finger. While dragging it takes every event first, so the list doesn't scroll and no row is tapped. */
     suspend fun PointerInputScope.trackPointer(onDrop: (DropAction) -> Unit) = awaitEachGesture {
@@ -111,7 +153,7 @@ class FoodDragState(val listState: LazyListState) {
                 // The system cancels a gesture by sending a release that is already consumed.
                 val cancelled = finger.isConsumed || event.changes.count { it.pressed } > 1
                 if (finger.pressed) position = finger.position
-                if (dragged != null) {
+                if (held != null) {
                     if ((position - startedAt).getDistance() > viewConfiguration.touchSlop) moved = true
                     event.changes.forEach { it.consume() }
                     if (cancelled) end()
@@ -129,11 +171,11 @@ class FoodDragState(val listState: LazyListState) {
         }
     }
 
-    /** -1 or 1 while a dragged food is held near the top or bottom of the list, else 0. */
+    /** -1 or 1 while a dragged item is held near the top or bottom of the list, else 0. */
     fun edge(maxZone: Float): Int {
         val zone = minOf(maxZone, listBounds.height / 4) // leaves a still middle on short screens
         return when {
-            dragged == null || !moved || target == DropTarget.RemoveArea -> 0
+            held == null || !moved || target == DropTarget.RemoveArea -> 0
             position.y < listBounds.top + zone -> -1
             position.y > listBounds.bottom - zone -> 1
             else -> 0
@@ -141,7 +183,60 @@ class FoodDragState(val listState: LazyListState) {
     }
 }
 
-/** Scrolls the list while a food is held near its top or bottom edge. */
+/** A row's drag handle: touching it picks up [item] at once, and the drag begins when the finger moves past the touch slop. */
+fun Modifier.dragHandle(state: FoodDragState, item: DragItem): Modifier = pointerInput(state, item) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        // Taken, so the row under the handle isn't pressed too.
+        if (state.start(item)) down.consume()
+    }
+}
+
+/** A 2.dp line on the top or bottom edge of the row with [key], where an insert would put the dragged item. */
+@Composable
+fun Modifier.insertLine(state: FoodDragState, key: String): Modifier {
+    val edge = state.insertLine?.takeIf { it.first == key }?.second ?: return this
+    val color = MaterialTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        val height = 2.dp.toPx()
+        val top = if (edge == Zone.TOP) 0f else size.height - height
+        drawRect(color, topLeft = Offset(0f, top), size = Size(size.width, height))
+    }
+}
+
+private fun DragItem.folderId(): Long? = (this as? DragItem.Food)?.entry?.folderId
+
+private fun keyOf(ref: ItemRef) = when (ref) {
+    is ItemRef.Food -> foodKey(ref.id)
+    is ItemRef.Folder -> folderKey(ref.id)
+}
+
+private fun DropTarget.at(zone: Zone): DropTarget = when (this) {
+    is DropTarget.OnFood -> copy(zone = zone)
+    is DropTarget.OnFolder -> copy(zone = zone)
+    is DropTarget.OnAddRow -> copy(zone = zone)
+    DropTarget.RemoveArea -> this
+}
+
+/** What each row of the shown list stands for. Only open folders show their foods and "+ Add food". */
+private fun rowTargets(items: List<DayItem>, open: Set<Long>): Map<String, DropTarget> = buildMap {
+    items.forEach { item ->
+        when (item) {
+            is DayItem.Food -> put(foodKey(item.entry.id), DropTarget.OnFood(item.entry, Zone.MIDDLE))
+            is DayItem.Folder -> {
+                val id = item.folder.id
+                put(folderKey(id), DropTarget.OnFolder(id, id in open, Zone.MIDDLE))
+                if (id in open) {
+                    item.entries.forEach { put(foodKey(it.id), DropTarget.OnFood(it, Zone.MIDDLE)) }
+                    put(addKey(id), DropTarget.OnAddRow(id, Zone.MIDDLE))
+                }
+            }
+        }
+    }
+}
+
+/** Scrolls the list while an item is held near its top or bottom edge. */
 @Composable
 fun DragAutoScroll(state: FoodDragState) {
     val density = LocalDensity.current
@@ -160,18 +255,22 @@ fun DragAutoScroll(state: FoodDragState) {
     }
 }
 
-/** The copy of the food that follows the finger. */
+/** The copy of the food or folder that follows the finger. */
 @Composable
 fun DraggedFood(state: FoodDragState) {
-    val entry = state.dragged ?: return
+    val (name, calories) = when (val item = state.dragged ?: return) {
+        is DragItem.Food -> item.entry.name to item.entry.calories
+        is DragItem.Folder -> state.items.filterIsInstance<DayItem.Folder>().firstOrNull { it.folder.id == item.folderId }
+            ?.let { it.folder.name to it.total } ?: return
+    }
     val lift = with(LocalDensity.current) { 56.dp.toPx() }
     Surface(
         Modifier.offset { IntOffset(0, (state.position.y - lift).roundToInt()) }.fillMaxWidth().clearAndSetSemantics {},
         shape = MaterialTheme.shapes.medium, shadowElevation = 8.dp, color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(entry.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${formatCalories(entry.calories)} Cal", Modifier.padding(start = 12.dp))
+            Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${formatCalories(calories)} Cal", Modifier.padding(start = 12.dp))
         }
     }
 }

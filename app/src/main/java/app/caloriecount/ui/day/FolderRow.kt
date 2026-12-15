@@ -2,6 +2,7 @@ package app.caloriecount.ui.day
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +41,13 @@ fun FolderRow(
     onToggle: () -> Unit,
     onRename: () -> Unit,
     onUngroup: () -> Unit,
+    onReestimate: () -> Unit,
+    /** False without an API key: the menu item shows, disabled, with what to do. */
+    canReestimate: Boolean,
+    /** Moves the folder up (-1) or down (1) in the list. */
+    onMoveBy: (Int) -> Unit,
+    /** Goes on the drag handle; see [dragHandle]. */
+    handleModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -48,7 +57,8 @@ fun FolderRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).clickable(onClick = onToggle).semantics { stateDescription = if (open) "Open" else "Closed" }
+                Modifier.weight(1f).clickable(onClick = onToggle)
+                    .semantics { stateDescription = if (open) "Open" else "Closed"; customActions = moveActions(onMoveBy) }
                     .heightIn(min = 56.dp).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -65,9 +75,19 @@ fun FolderRow(
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("Re-estimate…")
+                                if (!canReestimate) Text("Add an API key in Settings", style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        onClick = { menu = false; onReestimate() }, enabled = canReestimate,
+                    )
                     DropdownMenuItem(text = { Text("Ungroup") }, onClick = { menu = false; onUngroup() })
                 }
             }
+            DragHandle(item.folder.name, handleModifier)
         }
     }
 }

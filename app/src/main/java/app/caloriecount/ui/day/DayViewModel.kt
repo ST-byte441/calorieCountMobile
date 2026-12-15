@@ -6,12 +6,21 @@ import app.caloriecount.data.DayRepository
 import app.caloriecount.data.DeletedEntry
 import app.caloriecount.data.FolderChange
 import app.caloriecount.data.FolderRepository
+import app.caloriecount.data.OrderRepository
+import app.caloriecount.data.ReplacedFolder
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
+import app.caloriecount.data.db.FoodTag
 import app.caloriecount.domain.DayItem
+import app.caloriecount.domain.DayOrder
+import app.caloriecount.domain.SortBy
+import app.caloriecount.domain.sortedOrder
 import app.caloriecount.domain.DayState
+import app.caloriecount.domain.InsertPoint
+import app.caloriecount.domain.ItemRef
+import app.caloriecount.domain.order
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.parseServing
 import app.caloriecount.ui.format.remainingText
@@ -48,6 +57,9 @@ data class DayUiState(
     val confirmAddOnFastDay: Boolean,
     val canGoNext: Boolean,
     val today: LocalDate,
+    val tags: List<FoodTag> = emptyList(),
+    /** Whether an API key is set, so AI features can be offered. */
+    val hasApiKey: Boolean = false,
 )
 
 data class CalendarUiState(
@@ -59,6 +71,9 @@ data class CalendarUiState(
     val canGoNext: Boolean get() = month < YearMonth.from(today)
 }
 
+/** A sort to offer Undo for; [before] is the order it replaced. */
+data class OrderMessage(val text: String, val before: DayOrder, val date: LocalDate)
+
 /** A folder change to offer Undo for. */
 data class FolderMessage(val text: String, val change: FolderChange)
 
@@ -66,19 +81,29 @@ data class FolderMessage(val text: String, val change: FolderChange)
 class DayViewModel(
     private val days: DayRepository,
     private val folders: FolderRepository,
+    private val order: OrderRepository,
     private val today: Today,
     initialDate: LocalDate,
     /** Shared by all days and kept only while the app runs, so folders start closed after that. */
     private val _openFolders: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
+    private val tags: Flow<List<FoodTag>> = flowOf(emptyList()),
+    /** Read at start and on each resume, as the key is changed in Settings. */
+    private val hasApiKey: () -> Boolean = { false },
 ) : ViewModel() {
     val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
     private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
     /** Each is delivered once. */
     val folderMessages: Flow<FolderMessage> = _folderMessages.receiveAsFlow()
 
+    private val _orderMessages = Channel<OrderMessage>(Channel.BUFFERED)
+    /** Each is delivered once. */
+    val orderMessages: Flow<OrderMessage> = _orderMessages.receiveAsFlow()
+    private val tagList = tags.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val currentDate = MutableStateFlow(initialDate)
     private val currentToday = MutableStateFlow(today.date())
     private val confirmFlag = MutableStateFlow(false)
+    private val keyFlag = MutableStateFlow(hasApiKey())
     /** The month the open calendar shows; null while it is closed. */
     private val calendarMonth = MutableStateFlow<YearMonth?>(null)
     private var lastDelete: Deferred<DeletedEntry?>? = null
@@ -86,7 +111,7 @@ class DayViewModel(
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
             .flatMapLatest { (d, t) ->
-                combine(days.observeDay(d), confirmFlag) { view, confirm ->
+                combine(days.observeDay(d), confirmFlag, tagList, keyFlag) { view, confirm, tagRows, key ->
                     DayUiState(
                         date = d,
                         isToday = d == t,
@@ -100,6 +125,8 @@ class DayViewModel(
                         confirmAddOnFastDay = confirm,
                         canGoNext = d.isBefore(t),
                         today = t,
+                        tags = tagRows,
+                        hasApiKey = key,
                     )
                 }
             }
@@ -147,6 +174,7 @@ class DayViewModel(
     }
 
     fun onResume() {
+        keyFlag.value = hasApiKey()
         val old = currentToday.value
         val now = today.date()
         if (now == old) return
@@ -176,11 +204,13 @@ class DayViewModel(
 
     fun dismissFastDayConfirm() { confirmFlag.value = false }
 
-    fun updateEntry(entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String): Boolean {
+    fun updateEntry(
+        entry: FoodEntry, name: String, caloriesText: String, perText: String, amountText: String, tagId: Long? = entry.tagId,
+    ): Boolean {
         val trimmed = name.trim()
         val serving = parseServing(caloriesText, perText, amountText)
         if (trimmed.isEmpty() || serving == null) return false
-        viewModelScope.launch { days.editEntry(entry.id, trimmed, serving) }
+        viewModelScope.launch { days.editEntry(entry.id, trimmed, serving, tagId) }
         return true
     }
 
@@ -215,6 +245,25 @@ class DayViewModel(
         viewModelScope.launch { folders.move(entry.id, folderId)?.let { _folderMessages.send(FolderMessage(text, it)) } }
     }
 
+    /** Puts [ref] at [dest]. Only a food that changes folder shows a message, with Undo. */
+    fun move(ref: ItemRef, dest: InsertPoint) {
+        val date = state.value.date
+        val from = (ref as? ItemRef.Food)?.let { food -> state.value.entries.firstOrNull { it.id == food.id }?.folderId }
+        val text = if (dest.folderId != null) "Moved to ${folderName(dest.folderId)}" else "Removed from ${folderName(from)}"
+        viewModelScope.launch { order.move(date, ref, dest)?.let { _folderMessages.send(FolderMessage(text, it)) } }
+    }
+
+    /** Moves [ref] [delta] places up (negative) or down within its own list, stopping at either end. */
+    fun moveBy(ref: ItemRef, delta: Int) {
+        val current = state.value.items.order()
+        val folderId = (ref as? ItemRef.Food)?.let { food -> current.inFolders.entries.firstOrNull { food.id in it.value }?.key }
+        val scope = if (folderId == null) current.top else current.inFolders.getValue(folderId).map { ItemRef.Food(it) }
+        val at = scope.indexOf(ref)
+        if (at < 0) return
+        val to = (at + delta).coerceIn(0, scope.size - 1)
+        if (to != at) move(ref, InsertPoint(folderId, to))
+    }
+
     private fun folderName(id: Long?): String =
         state.value.items.filterIsInstance<DayItem.Folder>().firstOrNull { it.folder.id == id }?.folder?.name ?: "folder"
 
@@ -226,8 +275,35 @@ class DayViewModel(
         viewModelScope.launch { folders.ungroup(id)?.let { _folderMessages.send(FolderMessage("Folder ungrouped", it)) } }
     }
 
+    /** Rearranges the day once, by [by]; nothing remembers it afterwards. */
+    fun sort(by: SortBy) {
+        val date = state.value.date
+        val items = state.value.items
+        val tagRows = tagList.value
+        val text = "Sorted by " + when (by) {
+            SortBy.TIME_ADDED -> "time added"
+            SortBy.CATEGORY -> "category"
+            SortBy.CALORIES -> "calories"
+            SortBy.NAME -> "name"
+        }
+        viewModelScope.launch {
+            val before = order.current(date)
+            order.apply(date, sortedOrder(items, by, tagRows))
+            _orderMessages.send(OrderMessage(text, before, date))
+        }
+    }
+
+    fun undoSort(before: DayOrder, date: LocalDate) {
+        viewModelScope.launch { order.apply(date, before) }
+    }
+
     fun undoFolderChange(change: FolderChange) {
         viewModelScope.launch { folders.undo(change) }
+    }
+
+    /** Puts back the foods a re-estimate replaced. */
+    fun undoReplace(r: ReplacedFolder) {
+        viewModelScope.launch { days.undoReplace(r) }
     }
 
     fun undoAdded(add: SuggestionAdd) {

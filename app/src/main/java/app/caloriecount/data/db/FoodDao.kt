@@ -36,7 +36,15 @@ interface FoodDao {
 
     @Insert suspend fun insertAll(entries: List<FoodEntry>): List<Long>
     @Update suspend fun update(entry: FoodEntry)
+    @Update suspend fun updatePositions(entries: List<FoodEntry>)
+
+    @Query("UPDATE food_entry SET tagId = NULL WHERE tagId = :tagId")
+    suspend fun clearTag(tagId: Long)
+
     @Delete suspend fun delete(entry: FoodEntry)
+
+    @Query("SELECT * FROM food_entry WHERE lower(trim(name)) = :normalized")
+    suspend fun withNormalizedName(normalized: String): List<FoodEntry>
 
     @Query("SELECT * FROM food_entry ORDER BY id")
     suspend fun all(): List<FoodEntry>

@@ -8,8 +8,10 @@ import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.BackupScheduler
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.FolderRepository
+import app.caloriecount.data.OrderRepository
 import app.caloriecount.data.GoalRepository
 import app.caloriecount.data.SuggestionRepository
+import app.caloriecount.data.TagRepository
 import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.buildDatabase
@@ -35,26 +37,33 @@ import java.io.File
 
 private val Context.settingsDataStore by preferencesDataStore(name = SETTINGS_DATASTORE_NAME)
 
-/** [updatesOverride] lets tests supply a manager that never reaches the network. */
-class AppContainer(private val context: Context, updatesOverride: UpdateManager? = null) {
+/** The overrides let tests supply a manager that never reaches the network, a key store and an estimator. */
+class AppContainer(
+    private val context: Context,
+    updatesOverride: UpdateManager? = null,
+    apiKeysOverride: ApiKeyStore? = null,
+    estimatorOverride: CalorieEstimator? = null,
+) {
     private val appContext = context.applicationContext
 
     val db: AppDatabase by lazy { buildDatabase(appContext) }
     val today: Today = Today.system
     val days: DayRepository by lazy { DayRepository(db, today) }
     val folders: FolderRepository by lazy { FolderRepository(db) }
+    val order: OrderRepository by lazy { OrderRepository(db) }
+    val tags: TagRepository by lazy { TagRepository(db) }
     /** Ids of the folders shown open. In memory only, so folders start closed. */
     val openFolders = MutableStateFlow<Set<Long>>(emptySet())
     val goals: GoalRepository by lazy { GoalRepository(db, today) }
     val weights: WeightRepository by lazy { WeightRepository(db) }
     val settings: SettingsStore by lazy { SettingsStore(appContext.settingsDataStore) }
     val apiKeys: ApiKeyStore by lazy {
-        KeystoreApiKeyStore(
+        apiKeysOverride ?: KeystoreApiKeyStore(
             appContext.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE),
             AndroidKeystoreKeyProvider(),
         )
     }
-    val estimator: CalorieEstimator by lazy { AnthropicCalorieEstimator(apiKey = { apiKeys.get() }) }
+    val estimator: CalorieEstimator by lazy { estimatorOverride ?: AnthropicCalorieEstimator(apiKey = { apiKeys.get() }) }
     val suggestions: SuggestionRepository by lazy { SuggestionRepository(db, today) }
     val backups: BackupRepository by lazy { BackupRepository(db, settings) }
     val scheduler: BackupScheduler by lazy { BackupScheduler(WorkManager.getInstance(appContext)) }

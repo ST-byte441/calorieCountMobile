@@ -88,4 +88,12 @@ class SuggestionsTest {
         val entries = List(10) { e("Food $it", 100, dec12) }
         assertEquals(3, buildSuggestions(entries, emptySet(), null, dec12, 3).size)
     }
+
+    @Test fun suggestionCarriesNewestTag() {
+        val r = buildSuggestions(
+            listOf(e("Latte", 190, dec1).copy(tagId = 1), e("Latte", 190, dec10).copy(tagId = 2), e("Latte", 190, dec1).copy(tagId = 3)),
+            emptySet(), null, dec12, 5,
+        )
+        assertEquals(2L, r.single().tagId)
+    }
 }

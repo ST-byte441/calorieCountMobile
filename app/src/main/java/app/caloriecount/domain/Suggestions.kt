@@ -17,7 +17,7 @@ fun toFtsQuery(input: String): String? {
     return tokens.joinToString(" ") { "$it*" }
 }
 
-data class Suggestion(val name: String, val serving: Serving, val useCount: Int, val lastUsed: LocalDate)
+data class Suggestion(val name: String, val serving: Serving, val useCount: Int, val lastUsed: LocalDate, val tagId: Long? = null)
 
 /** Foods with a serving size come back with the last helping, not the day's running total; everything else starts at 1. */
 private fun usualServing(last: FoodEntry): Serving {
@@ -40,7 +40,7 @@ fun buildSuggestions(
             val latest = group.maxWith(compareBy<FoodEntry>({ it.date }, { it.createdAt }))
             // Edited backups can hold entries above the calorie limit, which can't be added again.
             val serving = usualServing(latest).takeIf { it.total != null } ?: return@mapNotNull null
-            Suggestion(latest.name, serving, group.size, latest.date)
+            Suggestion(latest.name, serving, group.size, latest.date, latest.tagId)
         }
         .sortedWith(
             compareBy<Suggestion> { prefix == null || !normalizeName(it.name).startsWith(prefix) }

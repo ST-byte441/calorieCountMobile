@@ -6,12 +6,14 @@ import app.caloriecount.data.DayRepository
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.data.SuggestionRepository
+import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.FoodTag
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.parseServing
 import app.caloriecount.llm.CalorieEstimator
-import app.caloriecount.llm.EstimateError
+import app.caloriecount.llm.errorCopy
 import app.caloriecount.llm.EstimateResult
 import app.caloriecount.llm.EstimatedItem
 import app.caloriecount.ui.common.servingTexts
@@ -20,13 +22,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-data class ReviewItem(val name: String, val caloriesText: String, val perText: String = "", val amountText: String = "") {
+data class ReviewItem(
+    val name: String, val caloriesText: String, val perText: String = "", val amountText: String = "",
+    val tagId: Long? = null,
+) {
     val serving: Serving? get() = parseServing(caloriesText, perText, amountText)
     val isValid: Boolean get() = name.isNotBlank() && serving != null
+}
+
+/** An AI item ready to review. Its tag is the one last used for that name, else the AI's guess. */
+suspend fun reviewItem(i: EstimatedItem, tags: List<FoodTag>, days: DayRepository): ReviewItem {
+    val (calories, per, amount) = servingTexts(i.serving)
+    val guess = i.tag?.let { name -> tags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id }
+    return ReviewItem(i.name, calories, per, amount, days.rememberedTag(i.name) ?: guess)
 }
 
 sealed interface AddFoodMode {
@@ -47,9 +60,11 @@ data class AddFoodUiState(
     val showManual: Boolean = false,
     val manualPer: String = "",
     val manualAmount: String = "",
+    val manualTagId: Long? = null,
+    val tags: List<FoodTag> = emptyList(),
 ) {
     /** What the manual fields describe. */
-    val manualItem: ReviewItem get() = ReviewItem(text, manualCalories, manualPer, manualAmount)
+    val manualItem: ReviewItem get() = ReviewItem(text, manualCalories, manualPer, manualAmount, manualTagId)
 }
 
 private const val SUGGEST_DEBOUNCE_MS = 150L
@@ -59,6 +74,7 @@ class AddFoodViewModel(
     private val days: DayRepository,
     private val suggestionRepo: SuggestionRepository,
     private val estimator: CalorieEstimator,
+    private val tagRepo: TagRepository,
     /** The folder everything is added to; null adds outside folders. */
     private val folderId: Long? = null,
 ) : ViewModel() {
@@ -73,9 +89,12 @@ class AddFoodViewModel(
     private var estimateJob: Job? = null
     private var saving = false
     private var generation = 0
+    /** True once the owner has chosen the manual fields' tag (even None) in this opening. */
+    private var tagPicked = false
 
     init {
         loadQuickAdd()
+        viewModelScope.launch { tagRepo.observeAll().collect { list -> update { it.copy(tags = list) } } }
     }
 
     private fun loadQuickAdd() {
@@ -92,8 +111,9 @@ class AddFoodViewModel(
         estimateJob?.cancel()
         generation++
         saving = false
+        tagPicked = false
         _lastAdded.value = null
-        _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false))
+        _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false, tags = _state.value.tags))
         loadQuickAdd()
     }
 
@@ -115,6 +135,10 @@ class AddFoodViewModel(
             delay(SUGGEST_DEBOUNCE_MS)
             val result = suggestionRepo.suggest(s)
             update { it.copy(suggestions = result) }
+            if (!tagPicked) {
+                val remembered = days.rememberedTag(s)
+                if (!tagPicked) update { it.copy(manualTagId = remembered) }
+            }
         }
     }
 
@@ -126,11 +150,18 @@ class AddFoodViewModel(
 
     fun onManualAmountChange(s: String) = update { it.copy(manualAmount = s, error = null) }
 
+    /** The owner's choice, which stays when the name changes. */
+    fun onManualTagChange(id: Long?) {
+        tagPicked = true
+        update { it.copy(manualTagId = id) }
+    }
+
     /** Opens [s] in the manual fields instead of adding it. */
     fun editSuggestion(s: Suggestion) {
         onTextChange(s.name)
+        tagPicked = true
         val (calories, per, amount) = servingTexts(s.serving)
-        update { it.copy(manualCalories = calories, manualPer = per, manualAmount = amount, showManual = true) }
+        update { it.copy(manualCalories = calories, manualPer = per, manualAmount = amount, showManual = true, manualTagId = s.tagId) }
     }
 
     fun estimate() {
@@ -138,18 +169,15 @@ class AddFoodViewModel(
         if (st.mode != AddFoodMode.Input || st.text.isBlank()) return
         update { it.copy(mode = AddFoodMode.Estimating, error = null) }
         estimateJob = viewModelScope.launch {
-            when (val r = estimator.estimate(st.text.trim())) {
-                is EstimateResult.Success -> update {
-                    it.copy(mode = AddFoodMode.Review(r.items.map { i -> reviewItem(i) }))
+            val tags = tagRepo.observeAll().first()
+            when (val r = estimator.estimate(st.text.trim(), tags.map { it.name })) {
+                is EstimateResult.Success -> {
+                    val items = r.items.map { i -> reviewItem(i, tags, days) }
+                    update { it.copy(mode = AddFoodMode.Review(items)) }
                 }
                 is EstimateResult.Failure -> update { it.copy(mode = AddFoodMode.Input, error = errorCopy(r.error), showManual = true) }
             }
         }
-    }
-
-    private fun reviewItem(i: EstimatedItem): ReviewItem {
-        val (calories, per, amount) = servingTexts(i.serving)
-        return ReviewItem(i.name, calories, per, amount)
     }
 
     fun editItem(index: Int, item: ReviewItem) = updateReview { list ->
@@ -173,7 +201,7 @@ class AddFoodViewModel(
             AddFoodMode.Input -> listOf(st.manualItem) to EntrySource.MANUAL
             else -> return
         }
-        val items = reviewed.map { NewEntry(it.name.trim(), it.serving ?: return) }
+        val items = reviewed.map { NewEntry(it.name.trim(), it.serving ?: return, it.tagId) }
         if (saving) return
         saving = true
         val gen = generation
@@ -195,7 +223,7 @@ class AddFoodViewModel(
         val gen = generation
         viewModelScope.launch {
             try {
-                val added = days.addSuggestion(date, s.name, s.serving, folderId)
+                val added = days.addSuggestion(date, s.name, s.serving, folderId, s.tagId)
                 if (gen == generation) {
                     _lastAdded.value = added
                     update { it.copy(mode = AddFoodMode.Saved) }
@@ -217,13 +245,5 @@ class AddFoodViewModel(
                 )
             }
         }
-    }
-
-    private fun errorCopy(e: EstimateError) = when (e) {
-        EstimateError.NO_KEY -> "Add your Anthropic API key in Settings to use AI estimates."
-        EstimateError.AUTH -> "Your API key was rejected. Check it in Settings."
-        EstimateError.NETWORK -> "Couldn't reach the AI service. Check your connection or enter calories yourself."
-        EstimateError.RATE_LIMITED -> "The AI service is busy. Try again in a moment."
-        EstimateError.SERVER, EstimateError.BAD_RESPONSE -> "Couldn't get an estimate. Try rephrasing or enter calories yourself."
     }
 }

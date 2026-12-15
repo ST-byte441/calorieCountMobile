@@ -1,11 +1,13 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -28,21 +31,25 @@ import app.caloriecount.ui.format.formatCalories
 @Composable
 fun FoodRow(
     entry: FoodEntry,
+    /** The emoji of the food's tag, if it has one. */
+    tagEmoji: String?,
     onEdit: () -> Unit,
     onChangeAmount: (Int) -> Unit,
     onDelete: () -> Unit,
     onMove: () -> Unit,
-    /** Starts dragging this food; false when there is no finger to follow. */
-    onDragStart: () -> Boolean,
+    /** Moves the food up (-1) or down (1) in its own list. */
+    onMoveBy: (Int) -> Unit,
+    /** Goes on the drag handle; see [dragHandle]. */
+    handleModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     ListItem(
         modifier = modifier
-            .combinedClickable(onLongClickLabel = "Move to folder", onLongClick = { if (!onDragStart()) onMove() }, onClick = onEdit)
-            .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) },
+            .clickable(onClick = onEdit)
+            .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
         headlineContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(entry.name, Modifier.weight(1f))
+                Text(if (tagEmoji != null) "$tagEmoji ${entry.name}" else entry.name, Modifier.weight(1f))
                 Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
             }
         },
@@ -54,6 +61,23 @@ fun FoodRow(
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
         },
+        trailingContent = { DragHandle(entry.name, handleModifier) },
+    )
+}
+
+/** "Move up" and "Move down", for screen readers in place of dragging. */
+internal fun moveActions(onMoveBy: (Int) -> Unit) = listOf(
+    CustomAccessibilityAction("Move up") { onMoveBy(-1); true },
+    CustomAccessibilityAction("Move down") { onMoveBy(1); true },
+)
+
+/** The ⠿ at the end of a row. A node of its own, so it can be found and labelled apart from the row. */
+@Composable
+internal fun DragHandle(name: String, handleModifier: Modifier) {
+    Icon(
+        painterResource(R.drawable.ic_drag_handle), contentDescription = "Reorder or group $name",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = handleModifier.semantics(mergeDescendants = true) {}.size(48.dp).padding(12.dp),
     )
 }
 

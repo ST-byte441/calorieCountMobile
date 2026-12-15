@@ -37,6 +37,8 @@ import app.caloriecount.ui.addfood.AddFoodSheet
 import app.caloriecount.ui.addfood.AddFoodViewModel
 import app.caloriecount.ui.day.DayScreen
 import app.caloriecount.ui.day.DayViewModel
+import app.caloriecount.ui.day.ReestimateSheet
+import app.caloriecount.ui.day.ReestimateViewModel
 import app.caloriecount.ui.trends.TrendsScreen
 import app.caloriecount.ui.trends.TrendsViewModel
 import app.caloriecount.ui.weight.WeightScreen
@@ -134,7 +136,7 @@ fun AppNav() {
                     factory = viewModelFactory {
                         initializer {
                             SettingsViewModel(
-                                container.goals, container.settings, container.apiKeys, container.backups,
+                                container.goals, container.settings, container.apiKeys, container.backups, container.tags,
                                 syncBackups = { enabled, hasFolder -> container.scheduler.sync(enabled, hasFolder) },
                                 runBackupNow = { container.scheduler.runNow() },
                             )
@@ -181,7 +183,14 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
-        factory = viewModelFactory { initializer { DayViewModel(container.days, container.folders, container.today, date, container.openFolders) } },
+        factory = viewModelFactory {
+            initializer {
+                DayViewModel(
+                    container.days, container.folders, container.order, container.today, date, container.openFolders,
+                    container.tags.observeAll(), hasApiKey = { !container.apiKeys.get().isNullOrBlank() },
+                )
+            }
+        },
     )
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, vm) {
@@ -210,9 +219,18 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
         val addVm: AddFoodViewModel = viewModel(
             key = "add-$d-$folderId",
             factory = viewModelFactory {
-                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator, folderId) }
+                initializer { AddFoodViewModel(d, container.days, container.suggestions, container.estimator, container.tags, folderId) }
             },
         )
         AddFoodSheet(addVm, onDismiss, onAdded)
+    }, reestimateSheet = { folderId, onDismiss, onSaved ->
+        // One model per folder, reset by the sheet each time it closes.
+        val reVm: ReestimateViewModel = viewModel(
+            key = "reestimate-$folderId",
+            factory = viewModelFactory {
+                initializer { ReestimateViewModel(folderId, container.days, container.tags, container.estimator) }
+            },
+        )
+        ReestimateSheet(reVm, onDismiss, onSaved)
     })
 }
