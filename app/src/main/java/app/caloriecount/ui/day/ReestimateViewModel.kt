@@ -15,6 +15,7 @@ import app.caloriecount.llm.EstimatedItem
 import app.caloriecount.llm.errorCopy
 import app.caloriecount.ui.addfood.ReviewItem
 import app.caloriecount.ui.addfood.reviewItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,7 +46,7 @@ data class ReestimateUiState(
     val canSave: Boolean get() = (mode as? ReestimateMode.Review)?.items?.let { it.isNotEmpty() && it.all(ReviewItem::isValid) } == true
 }
 
-/** One opening of the re-estimate sheet for [folderId]. Nothing is saved until [save]. */
+/** The re-estimate sheet for [folderId]. Nothing is saved until [save]; call [reset] whenever the sheet closes. */
 class ReestimateViewModel(
     private val folderId: Long,
     private val days: DayRepository,
@@ -55,16 +56,36 @@ class ReestimateViewModel(
     private val _state = MutableStateFlow(ReestimateUiState("", emptyList(), "", ReestimateMode.Input, null))
     val state: StateFlow<ReestimateUiState> = _state.asStateFlow()
     private var saving = false
+    private var loadJob: Job? = null
+    private var estimateJob: Job? = null
+    /** Counts openings, so work from an earlier one never changes the state of a later one. */
+    private var generation = 0
 
-    init {
-        viewModelScope.launch {
+    init { load() }
+
+    private fun load() {
+        val gen = generation
+        loadJob = viewModelScope.launch {
             val tagRows = tags.observeAll().first()
             val loaded = days.folderWithFoods(folderId)
+            if (gen != generation) return@launch
             _state.update {
                 if (loaded == null) it.copy(tags = tagRows, error = FOLDER_GONE)
                 else it.copy(folderName = loaded.first.name, current = loaded.second, tags = tagRows)
             }
         }
+    }
+
+    /**
+     * Starts over from the folder as it is now. Stops a running estimate, so a closed sheet makes no AI request.
+     * A save already started still finishes.
+     */
+    fun reset() {
+        generation++
+        loadJob?.cancel()
+        estimateJob?.cancel()
+        _state.value = ReestimateUiState("", emptyList(), "", ReestimateMode.Input, null)
+        load()
     }
 
     fun onCorrectionChange(s: String) = _state.update { it.copy(correction = s, error = null) }
@@ -73,7 +94,7 @@ class ReestimateViewModel(
     fun estimate() {
         if (!_state.value.canSend) return
         _state.update { it.copy(mode = ReestimateMode.Estimating, error = null) }
-        viewModelScope.launch {
+        estimateJob = viewModelScope.launch {
             val tagRows = tags.observeAll().first()
             val loaded = days.folderWithFoods(folderId)
             if (loaded == null) {
@@ -115,10 +136,12 @@ class ReestimateViewModel(
         if (!st.canSave || saving) return
         val items = m.items.map { NewEntry(it.name.trim(), it.serving ?: return, it.tagId) }
         saving = true
+        val gen = generation
+        // Not cancelled by reset: a save that has started is committed.
         viewModelScope.launch {
             try {
                 val replaced = days.replaceFolderFoods(folderId, items)
-                _state.update { if (replaced == null) it.copy(error = FOLDER_GONE) else it.copy(mode = ReestimateMode.Saved(replaced)) }
+                if (gen == generation) _state.update { if (replaced == null) it.copy(error = FOLDER_GONE) else it.copy(mode = ReestimateMode.Saved(replaced)) }
             } finally {
                 saving = false
             }

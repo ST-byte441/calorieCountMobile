@@ -22,6 +22,7 @@ import app.caloriecount.llm.errorCopy
 import app.caloriecount.ui.addfood.ReviewItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,6 +47,17 @@ private class FakeReestimator(var result: EstimateResult) : CalorieEstimator {
     override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>): EstimateResult {
         lastCurrent = current; lastCorrection = correction; lastTags = tags
         return result
+    }
+}
+
+/** Never answers until cancelled, and records that it was. */
+private class HangingReestimator : CalorieEstimator {
+    @Volatile var started = false
+    @Volatile var cancelled = false
+    override suspend fun estimate(description: String, tags: List<String>): EstimateResult = awaitCancellation()
+    override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>): EstimateResult {
+        started = true
+        try { awaitCancellation() } finally { cancelled = true }
     }
 }
 
@@ -153,5 +165,37 @@ class ReestimateViewModelTest {
         assertEquals(FOLDER_GONE, s.error)
         assertTrue(s.mode is ReestimateMode.Review)
         assertEquals(setOf("Ribeye", "Salad"), days.observeDay(date).first().entries.map { it.name }.toSet())
+    }
+    @Test fun closingDuringEstimateCancelsTheRequest() = runTest {
+        val folder = dinner()
+        val est = HangingReestimator()
+        val v = vm(folder.id, est)
+        settle(v) { it.current.size == 2 }
+        v.onCorrectionChange("less dressing")
+        v.estimate()
+        settle(v) { it.mode == ReestimateMode.Estimating && est.started }
+        v.reset() // what the sheet does when it leaves
+        val s = settle(v) { it.current.size == 2 }
+        assertTrue(est.cancelled)
+        assertEquals(ReestimateMode.Input, s.mode)
+        assertEquals("", s.correction)
+        assertEquals(setOf("Ribeye", "Salad"), days.observeDay(date).first().entries.map { it.name }.toSet())
+    }
+
+    @Test fun saveStartedBeforeCloseStillCommits() = runTest {
+        val folder = dinner()
+        val v = vm(folder.id, FakeReestimator(EstimateResult.Success(listOf(EstimatedItem("Steak dinner", 1100)))))
+        settle(v) { it.current.size == 2 }
+        v.estimate()
+        settle(v) { it.mode is ReestimateMode.Review }
+        v.save()
+        v.reset()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (db.foodDao().inFolder(folder.id).map { it.name } != listOf("Steak dinner") && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle(); Thread.sleep(10)
+        }
+        assertEquals(listOf("Steak dinner"), db.foodDao().inFolder(folder.id).map { it.name })
+        val s = settle(v) { it.current.map { e -> e.name } == listOf("Steak dinner") }
+        assertEquals(ReestimateMode.Input, s.mode) // the next opening starts clean, not Saved
     }
 }

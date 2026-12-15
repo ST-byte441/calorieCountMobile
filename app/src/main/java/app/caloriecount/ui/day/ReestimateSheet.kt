@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -20,6 +21,8 @@ import app.caloriecount.ui.format.formatCalories
 @Composable
 fun ReestimateSheet(viewModel: ReestimateViewModel, onDismiss: () -> Unit, onSaved: (ReplacedFolder) -> Unit) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    // However the sheet goes away, stop any estimate and start clean next time.
+    DisposableEffect(viewModel) { onDispose { viewModel.reset() } }
     LaunchedEffect(s.mode) {
         (s.mode as? ReestimateMode.Saved)?.let { onSaved(it.replaced); onDismiss() }
     }

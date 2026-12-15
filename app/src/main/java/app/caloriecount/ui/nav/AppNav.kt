@@ -39,8 +39,6 @@ import app.caloriecount.ui.day.DayScreen
 import app.caloriecount.ui.day.DayViewModel
 import app.caloriecount.ui.day.ReestimateSheet
 import app.caloriecount.ui.day.ReestimateViewModel
-import androidx.compose.runtime.saveable.rememberSaveable
-import java.util.UUID
 import app.caloriecount.ui.trends.TrendsScreen
 import app.caloriecount.ui.trends.TrendsViewModel
 import app.caloriecount.ui.weight.WeightScreen
@@ -226,10 +224,9 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
         )
         AddFoodSheet(addVm, onDismiss, onAdded)
     }, reestimateSheet = { folderId, onDismiss, onSaved ->
-        // A new model for each opening, so it starts from the folder as it is then.
-        val opening = rememberSaveable { UUID.randomUUID().toString() }
+        // One model per folder, reset by the sheet each time it closes.
         val reVm: ReestimateViewModel = viewModel(
-            key = "reestimate-$folderId-$opening",
+            key = "reestimate-$folderId",
             factory = viewModelFactory {
                 initializer { ReestimateViewModel(folderId, container.days, container.tags, container.estimator) }
             },
