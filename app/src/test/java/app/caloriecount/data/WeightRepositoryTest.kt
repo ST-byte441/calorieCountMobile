@@ -31,25 +31,40 @@ class WeightRepositoryTest {
 
     @After fun tearDown() { db.close() }
 
-    @Test fun logRoundsHalfUpToOneDecimal() = runTest {
+    @Test fun addReturnsIdAndRounds() = runTest {
         val w = WeightRepository(db)
-        w.log(dec12, 182.45)
-        assertEquals(listOf(WeightEntry(dec12, 182.5)), w.observeAll().first())
+        val log = w.add(dec12, 418, 182.46)
+        assertEquals(182.5, log.weightLb, 0.0)
+        assertEquals(418, log.minuteOfDay)
+        assertEquals(listOf(log), w.observeDay(dec12).first())
+        assertTrue(log.id > 0)
     }
 
-    @Test fun secondLogSameDayReplaces() = runTest {
+    @Test fun updateWeightKeepsDateAndTime() = runTest {
         val w = WeightRepository(db)
-        w.log(dec12, 180.0)
-        w.log(dec12, 179.2)
-        assertEquals(listOf(WeightEntry(dec12, 179.2)), w.observeAll().first())
-        assertEquals(1, w.observeBetween(Period(dec7, dec12)).first().size)
+        val log = w.add(dec11, 418, 180.0)
+        assertEquals(179.3, w.updateWeight(log.id, 179.25)!!, 0.0)
+        assertNull(w.updateWeight(9999, 180.0))
+        assertEquals(listOf(log.copy(weightLb = 179.3)), w.observeDay(dec11).first())
+        assertTrue(w.observeDay(dec12).first().isEmpty())
     }
 
-    @Test fun outOfRangeThrowsAndDeleteWorks() = runTest {
+    @Test fun restoreKeepsId() = runTest {
         val w = WeightRepository(db)
-        try { w.log(dec12, 20.0); fail("expected IllegalArgumentException") } catch (_: IllegalArgumentException) {}
-        w.log(dec12, 180.0)
-        w.delete(dec12)
-        assertTrue(w.observeAll().first().isEmpty())
+        val log = w.add(dec11, null, 181.5)
+        w.delete(log.id)
+        assertTrue(w.observeDay(dec11).first().isEmpty())
+        w.restore(log)
+        assertEquals(listOf(log), w.observeDay(dec11).first())
+    }
+
+    @Test fun severalPerDayInOrderAndOutOfRangeThrows() = runTest {
+        val w = WeightRepository(db)
+        w.add(dec12, 900, 180.0)
+        w.add(dec12, null, 181.0)
+        w.add(dec12, 400, 182.0)
+        assertEquals(listOf(181.0, 182.0, 180.0), w.observeDay(dec12).first().map { it.weightLb })
+        assertEquals(3, w.observeBetween(Period(dec7, dec12)).first().size)
+        try { w.add(dec12, null, 20.0); fail("expected IllegalArgumentException") } catch (_: IllegalArgumentException) {}
     }
 }

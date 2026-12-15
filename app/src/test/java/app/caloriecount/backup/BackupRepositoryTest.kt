@@ -45,13 +45,55 @@ class BackupRepositoryTest {
             FoodEntry(7, LocalDate.of(2026, 12, 11), "Soup", 300, EntrySource.MANUAL, Instant.parse("2026-12-11T19:00:00Z")),
         ))
         db.fastDayDao().insert(FastDay(LocalDate.of(2026, 12, 9)))
-        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 1), 181.4))
-        db.weightDao().upsert(WeightEntry(LocalDate.of(2026, 12, 8), 180.2))
+        db.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 1), minuteOfDay = null, weightLb = 181.4))
+        db.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 8), minuteOfDay = null, weightLb = 180.2))
         db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 1, 1), 2000))
         db.goalDao().upsert(CalorieGoal(LocalDate.of(2026, 11, 1), 1800))
         db.suggestionDao().hide(HiddenSuggestion("soup"))
         settings.setGoalWeight(175.0)
         settings.setAutoBackupEnabled(false)
+    }
+
+    @Test fun roundTripKeepsTimesAndOrder() = runTest {
+        val day = LocalDate.of(2026, 12, 3)
+        val db1 = newDb()
+        db1.weightDao().insert(WeightLog(date = day, minuteOfDay = 1260, weightLb = 179.0))
+        db1.weightDao().insert(WeightLog(date = day, minuteOfDay = null, weightLb = 181.0))
+        db1.weightDao().insert(WeightLog(date = day, minuteOfDay = 418, weightLb = 180.0))
+        val expected = db1.weightDao().all().map { it.copy(id = 0) }
+        assertEquals(listOf(null, 418, 1260), expected.map { it.minuteOfDay })
+        val file = BackupRepository(db1, newSettings("t1")).snapshot(now)
+        assertEquals(listOf(null, "06:58", "21:00"), file.weights.map { it.time })
+        val db2 = newDb()
+        BackupRepository(db2, newSettings("t2")).replaceAll((BackupCodec.decode(BackupCodec.encode(file)) as DecodeResult.Ok).file)
+        assertEquals(expected, db2.weightDao().all().map { it.copy(id = 0) })
+    }
+
+    @Test fun exportUsesAsciiDigitsInNonAsciiLocale() = runTest {
+        val saved = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("fa-IR-u-nu-arabext"))
+            val db1 = newDb()
+            db1.weightDao().insert(WeightLog(date = LocalDate.of(2026, 12, 3), minuteOfDay = 418, weightLb = 180.0))
+            val text = BackupCodec.encode(BackupRepository(db1, newSettings("fa1")).snapshot(now))
+            assertTrue(text.contains("\"06:58\""))
+            val db2 = newDb()
+            BackupRepository(db2, newSettings("fa2")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+            assertEquals(listOf(418), db2.weightDao().all().map { it.minuteOfDay })
+        } finally {
+            java.util.Locale.setDefault(saved)
+        }
+    }
+
+    @Test fun restoresVersion4FileUntimed() = runTest {
+        val text = """{"formatVersion": 4, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [],
+            "fastDays": [], "weights": [{"date": "2026-12-01", "weightLb": 180.5}, {"date": "2026-12-02", "weightLb": 180.0}],
+            "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        val db = newDb()
+        BackupRepository(db, newSettings("v4w")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(listOf(null, null), db.weightDao().all().map { it.minuteOfDay })
+        assertEquals(listOf(180.5, 180.0), db.weightDao().all().map { it.weightLb })
     }
 
     @Test fun roundTripIsExact() = runTest {
@@ -215,7 +257,7 @@ class BackupRepositoryTest {
         val inputs = listOf(
             good.take(good.length / 2),
             "\"hello\"",
-            good.replace("\"weights\": [", "\"weights\": [{\"date\":\"2026-12-01\",\"weightLb\":181.4},"),
+            good.replace("\"weights\": [", "\"weights\": [{\"date\":\"2026-12-01\",\"weightLb\":181.4,\"time\":\"7:05\"},"),
             good.replace("\"fastDays\": [\n        \"2026-12-09\"", "\"fastDays\": [\n        \"2026-12-10\""),
         )
         inputs.forEachIndexed { i, text ->

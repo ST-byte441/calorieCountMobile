@@ -1,6 +1,6 @@
 package app.caloriecount.ui.trends
 
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.Period
@@ -52,7 +52,7 @@ data class TrendsUiState(
     val period: Period,
     val label: String,
     val bars: List<CalorieBar>,
-    val weights: List<WeightEntry>,
+    val weights: List<WeightLog>,
     val goalWeightLb: Double?,
     val summary: String,
     val canGoForward: Boolean,

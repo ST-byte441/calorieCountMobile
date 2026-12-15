@@ -15,6 +15,7 @@ import app.caloriecount.data.TagRepository
 import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.buildDatabase
+import app.caloriecount.domain.LocalClock
 import app.caloriecount.domain.Today
 import app.caloriecount.llm.AnthropicCalorieEstimator
 import app.caloriecount.llm.CalorieEstimator
@@ -48,6 +49,7 @@ class AppContainer(
 
     val db: AppDatabase by lazy { buildDatabase(appContext) }
     val today: Today = Today.system
+    val clock: LocalClock = LocalClock.system
     val days: DayRepository by lazy { DayRepository(db, today) }
     val folders: FolderRepository by lazy { FolderRepository(db) }
     val order: OrderRepository by lazy { OrderRepository(db) }

@@ -58,7 +58,9 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 - **Daily goal:** see each day's food against your goal. Earlier days keep the goal they had.
 - **Fast days:** mark a day as a fast so it isn't counted as a day you forgot to log.
 - **Calendar:** tap the date to jump to any day, and see which days you logged, fasted or forgot.
-- **Weight log:** record your weight in pounds, with an optional goal weight.
+- **Weight log:** log your weight in pounds, as many times a day as you like, each with its time. A scale shows the
+  latest weigh-in, with a sun or moon for the time of day. Add past days without a time, edit a weigh-in, or delete it
+  and Undo. You can set an optional goal weight.
 - **Trends:** weekly, monthly and 3-month charts of calories and weight, with totals, averages and days over goal.
 - **Backups:** export or import your data as a JSON file, or back up weekly to a folder you choose. The five newest
   automatic backups are kept.

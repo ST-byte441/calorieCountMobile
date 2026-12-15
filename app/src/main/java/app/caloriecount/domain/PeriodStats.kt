@@ -1,6 +1,6 @@
 package app.caloriecount.domain
 
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import kotlin.math.roundToLong
 
 data class PeriodStats(
@@ -12,14 +12,14 @@ data class PeriodStats(
     val weightChangeLb: Double?,
 )
 
-fun periodStats(days: List<DaySummary>, weightsInPeriod: List<WeightEntry>): PeriodStats {
+fun periodStats(days: List<DaySummary>, weightsInPeriod: List<WeightLog>): PeriodStats {
     val logged = days.filter { it.state == DayState.LOGGED }
     val fast = days.count { it.state == DayState.FAST }
     val total = logged.sumOf { it.calories }
     val counted = logged.size + fast
     // Half-up integer rounding of total / counted.
     val average = if (counted == 0) null else ((2L * total + counted) / (2L * counted)).toInt()
-    val sorted = weightsInPeriod.sortedBy { it.date }
+    val sorted = firstOfEachDay(weightsInPeriod)
     val change = if (sorted.size < 2) null
     else ((sorted.last().weightLb - sorted.first().weightLb) * 10).roundToLong() / 10.0
     return PeriodStats(

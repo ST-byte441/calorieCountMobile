@@ -9,7 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import app.caloriecount.MainActivity
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.Period
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,7 +27,7 @@ import java.time.LocalDate
 class WeightChartTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private val weighIn = listOf(WeightEntry(LocalDate.of(2026, 12, 14), 180.0))
+    private val weighIn = listOf(WeightLog(date = LocalDate.of(2026, 12, 14), minuteOfDay = null, weightLb = 180.0))
     private val month = Period(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
     private val quarter = Period(LocalDate.of(2026, 9, 21), LocalDate.of(2026, 12, 20))
 

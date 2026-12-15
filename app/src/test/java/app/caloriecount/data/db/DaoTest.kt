@@ -51,10 +51,17 @@ class DaoTest {
     }
 
     @Test
-    fun weightUpsertSameDateReplaces() = runTest {
-        db.weightDao().upsert(WeightEntry(dec12, 182.4))
-        db.weightDao().upsert(WeightEntry(dec12, 181.9))
-        assertEquals(listOf(WeightEntry(dec12, 181.9)), db.weightDao().all())
+    fun twoWeighInsSameDateBothKept() = runTest {
+        val a = db.weightDao().insert(WeightLog(date = dec12, minuteOfDay = 420, weightLb = 182.4))
+        val b = db.weightDao().insert(WeightLog(date = dec12, minuteOfDay = null, weightLb = 181.9))
+        assertEquals(
+            listOf(
+                WeightLog(b, dec12, null, 181.9),
+                WeightLog(a, dec12, 420, 182.4),
+            ),
+            db.weightDao().all(),
+        )
+        assertEquals(2, db.weightDao().observeDay(dec12).first().size)
     }
 
     @Test

@@ -5,7 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,6 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** Button labels must stay on one line; a squeezed button stacks its letters vertically. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h900dp-xhdpi")
@@ -70,6 +73,14 @@ class ButtonLayoutTest {
 
     @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
     fun weightNarrowLargeText() { openTab("Weight"); assertButtonsOnOneLine() }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun weightSheetNarrowLargeText() {
+        openTab("Weight")
+        rule.onNode(hasContentDescription("Scale, ", substring = true)).performClick()
+        rule.waitUntilAtLeastOneExists(hasText("New weigh-in"), 10_000)
+        assertButtonsOnOneLine("Save weight")
+    }
 
     @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
     fun settingsNarrowLargeText() { openTab("Settings"); assertButtonsOnOneLine("Export now", "Import") }

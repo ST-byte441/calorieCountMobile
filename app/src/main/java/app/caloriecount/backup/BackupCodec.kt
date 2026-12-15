@@ -20,6 +20,8 @@ fun backupFileName(date: LocalDate, auto: Boolean): String =
     "calorie-tracker-${if (auto) "auto" else "backup"}-$date.json"
 
 object BackupCodec {
+    private val TIME_FORMAT = Regex("""^\d{2}:\d{2}$""")
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -76,8 +78,13 @@ object BackupCodec {
         if (fastDates.toSet().size != fastDates.size) return false
         if (fastDates.any { it in entryDates }) return false
 
-        val weightDates = f.weights.map { LocalDate.parse(it.date) }
-        if (weightDates.toSet().size != weightDates.size) return false
+        f.weights.forEach {
+            LocalDate.parse(it.date)
+            if (it.time != null) {
+                if (!TIME_FORMAT.matches(it.time)) return false
+                java.time.LocalTime.parse(it.time)
+            }
+        }
         if (f.weights.any { it.weightLb !in 50.0..1000.0 }) return false
 
         val goalDates = f.goals.map { LocalDate.parse(it.effectiveFrom) }

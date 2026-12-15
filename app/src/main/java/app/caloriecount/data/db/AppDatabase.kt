@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.caloriecount.domain.STARTER_TAGS
 
 @Database(
-    version = 4,
+    version = 5,
     exportSchema = true,
     entities = [
         FoodEntry::class,
@@ -19,7 +19,7 @@ import app.caloriecount.domain.STARTER_TAGS
         FoodTag::class,
         FastDay::class,
         CalorieGoal::class,
-        WeightEntry::class,
+        WeightLog::class,
         HiddenSuggestion::class,
     ],
 )
@@ -110,9 +110,22 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** Several weigh-ins per day, each with an optional time. Every old weight becomes one untimed weigh-in. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `weight_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`date` INTEGER NOT NULL, `minuteOfDay` INTEGER, `weightLb` REAL NOT NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_weight_log_date` ON `weight_log` (`date`)")
+        db.execSQL("INSERT INTO weight_log (date, minuteOfDay, weightLb) SELECT date, NULL, weightLb FROM weight_entry ORDER BY date")
+        db.execSQL("DROP TABLE weight_entry")
+    }
+}
+
 fun buildDatabase(context: Context): AppDatabase =
     Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "calories.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) = db.insertStarterTags()
         })

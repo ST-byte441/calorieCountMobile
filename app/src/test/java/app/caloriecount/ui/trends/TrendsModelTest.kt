@@ -2,7 +2,7 @@ package app.caloriecount.ui.trends
 
 import app.caloriecount.data.db.CalorieGoal
 import app.caloriecount.data.db.DateTotal
-import app.caloriecount.data.db.WeightEntry
+import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.PeriodStats
 import app.caloriecount.domain.TrendRange
@@ -33,7 +33,7 @@ class TrendsModelTest {
     }
 
     @Test fun summaryTextExample() {
-        val stats = periodStats(days, listOf(WeightEntry(d(7), 182.4), WeightEntry(d(11), 181.8)))
+        val stats = periodStats(days, listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)))
         assertEquals("Total 5,500 · Avg 1,375/day · 1 fast · 1 not logged · 1 over · −0.6 lb", summaryText(stats))
     }
 

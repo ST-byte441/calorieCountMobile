@@ -2,8 +2,8 @@ package app.caloriecount.backup
 
 import kotlinx.serialization.Serializable
 
-/** 2 added servings to food entries, 3 added folders, 4 added positions and tags. */
-const val BACKUP_FORMAT_VERSION = 4
+/** 2 added servings to food entries, 3 added folders, 4 added positions and tags, 5 added weigh-in times. */
+const val BACKUP_FORMAT_VERSION = 5
 
 @Serializable
 data class BackupFile(
@@ -44,7 +44,7 @@ data class FoodFolderDto(val id: Long, val date: String, val name: String, val c
 
 @Serializable data class FoodTagDto(val id: Long, val emoji: String, val name: String, val position: Int)
 
-@Serializable data class WeightDto(val date: String, val weightLb: Double)
+@Serializable data class WeightDto(val date: String, val weightLb: Double, val time: String? = null)
 
 @Serializable data class GoalDto(val effectiveFrom: String, val calories: Int)
 
