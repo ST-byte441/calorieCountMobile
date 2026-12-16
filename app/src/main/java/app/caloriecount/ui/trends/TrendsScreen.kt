@@ -1,6 +1,9 @@
 package app.caloriecount.ui.trends
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,8 +50,27 @@ fun TrendsScreen(vm: TrendsViewModel, onOpenDay: (LocalDate) -> Unit) {
         }
         Text("Calories", style = MaterialTheme.typography.titleSmall)
         CalorieChart(s.bars, onDayClick = onOpenDay)
+        StatTiles(s.tiles)
         Text("Weight", style = MaterialTheme.typography.titleSmall)
         WeightChart(s.weights, s.goalWeightLb, s.period)
-        Text(s.summary, style = MaterialTheme.typography.bodyMedium)
+        s.weightChange?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    }
+}
+
+/** The calorie stats, wrapping onto more rows on narrow screens or with large text. */
+@Composable
+private fun StatTiles(tiles: List<StatTile>) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        tiles.forEach { t ->
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.widthIn(min = 96.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(t.value, style = MaterialTheme.typography.titleMedium)
+                    Text(t.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

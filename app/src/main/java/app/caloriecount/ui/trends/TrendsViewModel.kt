@@ -11,6 +11,7 @@ import app.caloriecount.domain.firstOfEachDay
 import app.caloriecount.domain.periodContaining
 import app.caloriecount.domain.periodStats
 import app.caloriecount.domain.shift
+import app.caloriecount.domain.wholeWeeks
 import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,18 +40,21 @@ class TrendsViewModel(
 
     val state: StateFlow<TrendsUiState> = selection.flatMapLatest { sel ->
         combine(
-            days.observeSummaries(sel.period),
+            // Whole weeks, so avg/week sees all 7 days of a week at either edge.
+            days.observeSummaries(sel.period.wholeWeeks()),
             weights.observeBetween(sel.period),
             settings.settings,
         ) { summaries, ws, s ->
+            val stats = periodStats(sel.range, sel.period, summaries, ws)
             TrendsUiState(
                 range = sel.range,
                 period = sel.period,
                 label = periodLabel(sel.range, sel.period),
-                bars = calorieBars(summaries),
+                bars = calorieBars(summaries.filter { !it.date.isBefore(sel.period.start) && !it.date.isAfter(sel.period.end) }),
                 weights = firstOfEachDay(ws),
                 goalWeightLb = s.goalWeightLb,
-                summary = summaryText(periodStats(sel.range, sel.period, summaries, ws)),
+                tiles = statTiles(sel.range, stats),
+                weightChange = weightChangeText(stats),
                 canGoForward = sel.period.end.isBefore(today.date()),
             )
         }
@@ -59,7 +63,7 @@ class TrendsViewModel(
     private fun initialState(): TrendsUiState {
         val sel = selection.value
         return TrendsUiState(
-            sel.range, sel.period, periodLabel(sel.range, sel.period), emptyList(), emptyList(), null, "",
+            sel.range, sel.period, periodLabel(sel.range, sel.period), emptyList(), emptyList(), null, emptyList(), null,
             canGoForward = false,
         )
     }

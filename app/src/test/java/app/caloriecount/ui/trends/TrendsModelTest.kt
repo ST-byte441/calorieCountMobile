@@ -2,7 +2,6 @@ package app.caloriecount.ui.trends
 
 import app.caloriecount.data.db.CalorieGoal
 import app.caloriecount.data.db.DateTotal
-import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.PeriodStats
 import app.caloriecount.domain.TrendRange
@@ -11,6 +10,7 @@ import app.caloriecount.domain.periodContaining
 import app.caloriecount.domain.periodStats
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TrendsModelTest {
@@ -32,29 +32,54 @@ class TrendsModelTest {
         assertEquals(0, calorieBars(days)[2].calories)
     }
 
-    @Test fun summaryTextExample() {
-        val stats = periodStats(TrendRange.WEEK, Period(d(7), d(13)), days, listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)))
-        assertEquals("Avg 1,375/day · 1 fast · 1 not logged · 1 over · −0.6 lb", summaryText(stats))
-    }
+    private fun stats(week: Int? = null, month: Int? = null, perDay: Int? = 1375, change: Double? = null) =
+        PeriodStats(perDay, week, month, daysOver = 1, fastDays = 1, missingDays = 1, weightChangeLb = change)
 
-    @Test fun summaryTextPositiveChange() {
+    @Test fun tilesForWeek() {
+        val stats = periodStats(TrendRange.WEEK, week, days, emptyList())
         assertEquals(
-            "Avg 1,000/day · 0 fast · 0 not logged · 0 over · +0.4 lb",
-            summaryText(PeriodStats(1000, null, null, 0, 0, 0, 0.4)),
+            listOf(StatTile("1,375", "avg/day"), StatTile("1", "over goal"), StatTile("1", "fast"), StatTile("1", "not logged")),
+            statTiles(TrendRange.WEEK, stats),
         )
     }
 
-    @Test fun summaryTextNoData() {
+    @Test fun tilesForMonth() {
         assertEquals(
-            "Avg —/day · 0 fast · 5 not logged · 0 over",
-            summaryText(PeriodStats(null, null, null, 0, 0, 5, null)),
+            listOf("avg/day", "avg/week", "over goal", "fast", "not logged"),
+            statTiles(TrendRange.MONTH, stats(week = 12940)).map { it.label },
         )
+        assertEquals(StatTile("12,940", "avg/week"), statTiles(TrendRange.MONTH, stats(week = 12940))[1])
+    }
+
+    @Test fun tilesForThreeMonths() {
+        val tiles = statTiles(TrendRange.THREE_MONTHS, stats(week = 12940, month = 54267))
+        assertEquals(listOf("avg/day", "avg/week", "avg/month", "over goal", "fast", "not logged"), tiles.map { it.label })
+        assertEquals("54,267", tiles[2].value)
+    }
+
+    @Test fun emptyAverageShowsDash() {
+        assertEquals(StatTile("—", "avg/day"), statTiles(TrendRange.WEEK, stats(perDay = null)).first())
+        // Nothing logged yet this month: the tiles stay, with a dash.
+        assertEquals(
+            listOf(StatTile("—", "avg/day"), StatTile("—", "avg/week"), StatTile("—", "avg/month")),
+            statTiles(TrendRange.THREE_MONTHS, stats(perDay = null)).take(3),
+        )
+    }
+
+    @Test fun weightChangeSigns() {
+        assertEquals("−0.6 lb", weightChangeText(stats(change = -0.6)))
+        assertEquals("+0.4 lb", weightChangeText(stats(change = 0.4)))
+        assertNull(weightChangeText(stats(change = null)))
     }
 
     @Test fun periodLabels() {
         val t = d(12)
         assertEquals("Dec 7 – Dec 13", periodLabel(TrendRange.WEEK, periodContaining(TrendRange.WEEK, t)))
         assertEquals("December 2026", periodLabel(TrendRange.MONTH, periodContaining(TrendRange.MONTH, t)))
-        assertEquals("Sep 14 – Dec 13", periodLabel(TrendRange.THREE_MONTHS, periodContaining(TrendRange.THREE_MONTHS, t)))
+        assertEquals("Oct – Dec 2026", periodLabel(TrendRange.THREE_MONTHS, periodContaining(TrendRange.THREE_MONTHS, t)))
+        assertEquals(
+            "Nov 2026 – Jan 2027",
+            periodLabel(TrendRange.THREE_MONTHS, periodContaining(TrendRange.THREE_MONTHS, LocalDate.of(2027, 1, 15))),
+        )
     }
 }
