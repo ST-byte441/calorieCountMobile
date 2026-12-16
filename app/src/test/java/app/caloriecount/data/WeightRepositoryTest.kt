@@ -67,4 +67,27 @@ class WeightRepositoryTest {
         assertEquals(3, w.observeBetween(Period(dec7, dec12)).first().size)
         try { w.add(dec12, null, 20.0); fail("expected IllegalArgumentException") } catch (_: IllegalArgumentException) {}
     }
+
+    @Test fun firstAndLastEverFollowWeighInOrder() = runTest {
+        val w = WeightRepository(db)
+        val dec1 = LocalDate.of(2026, 12, 1)
+        w.add(dec1, 6 * 60, 189.0)
+        w.add(dec1, null, 190.0)
+        w.add(dec10, 21 * 60, 183.0)
+        w.add(dec10, 7 * 60, 182.0)
+        val (first, last) = w.observeFirstAndLast().first()
+        assertEquals(190.0, first!!.weightLb, 0.0)
+        assertEquals(183.0, last!!.weightLb, 0.0)
+    }
+
+    @Test fun firstAndLastEverUpdatesLive() = runTest {
+        val w = WeightRepository(db)
+        val a = w.add(dec7, null, 185.0)
+        val b = w.add(dec11, null, 183.0)
+        assertEquals(b, w.observeFirstAndLast().first().second)
+        w.delete(b.id)
+        assertEquals(a to a, w.observeFirstAndLast().first())
+        w.delete(a.id)
+        assertEquals(null to null, w.observeFirstAndLast().first())
+    }
 }

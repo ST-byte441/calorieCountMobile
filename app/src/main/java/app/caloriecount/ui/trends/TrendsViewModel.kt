@@ -11,6 +11,7 @@ import app.caloriecount.domain.firstOfEachDay
 import app.caloriecount.domain.periodContaining
 import app.caloriecount.domain.periodStats
 import app.caloriecount.domain.shift
+import app.caloriecount.domain.totalChangeLb
 import app.caloriecount.domain.wholeWeeks
 import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,7 +45,8 @@ class TrendsViewModel(
             days.observeSummaries(sel.period.wholeWeeks()),
             weights.observeBetween(sel.period),
             settings.settings,
-        ) { summaries, ws, s ->
+            weights.observeFirstAndLast(),
+        ) { summaries, ws, s, (first, last) ->
             val stats = periodStats(sel.range, sel.period, summaries, ws)
             TrendsUiState(
                 range = sel.range,
@@ -54,7 +56,9 @@ class TrendsViewModel(
                 weights = firstOfEachDay(ws),
                 goalWeightLb = s.goalWeightLb,
                 tiles = statTiles(sel.range, stats),
-                weightChange = weightChangeText(stats),
+                counts = countsText(stats),
+                weightTiles = weightTiles(totalChangeLb(first, last), stats),
+                weightRate = weightRateText(sel.range, stats),
                 canGoForward = sel.period.end.isBefore(today.date()),
             )
         }
@@ -64,7 +68,7 @@ class TrendsViewModel(
         val sel = selection.value
         return TrendsUiState(
             sel.range, sel.period, periodLabel(sel.range, sel.period), emptyList(), emptyList(), null, emptyList(), null,
-            canGoForward = false,
+            emptyList(), null, canGoForward = false,
         )
     }
 

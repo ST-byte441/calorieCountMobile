@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -118,7 +119,27 @@ class TrendsViewModelTest {
         val s = vm.await { it.range == TrendRange.MONTH && it.tiles.any { t -> t.label == "avg/week" && t.value == "49,000" } }
         val tiles = s.tiles.associate { it.label to it.value }
         assertEquals("—", tiles["avg/day"])
-        assertEquals("11", tiles["not logged"])
+        assertTrue(s.counts!!.endsWith("11 not logged"))
         assertEquals(31, s.bars.size)
+    }
+
+    @Test fun weightTilesWhenPeriodHasNoWeighIns() = runTest {
+        val w = WeightRepository(db)
+        w.add(LocalDate.of(2026, 11, 1), null, 190.0)
+        w.add(LocalDate.of(2026, 11, 20), null, 186.0)
+        val s = vm().await { it.weightTiles.isNotEmpty() }
+        assertEquals(listOf(StatTile("−4.0 lb", "total"), StatTile("—", "change")), s.weightTiles)
+        assertNull(s.weightRate)
+    }
+
+    @Test fun weightRateInThreeMonths() = runTest {
+        val w = WeightRepository(db)
+        w.add(LocalDate.of(2026, 10, 1), null, 190.0)
+        w.add(LocalDate.of(2026, 10, 31), null, 187.0)
+        w.add(LocalDate.of(2026, 12, 10), null, 186.0)
+        val vm = vm()
+        vm.setRange(TrendRange.THREE_MONTHS)
+        val s = vm.await { it.range == TrendRange.THREE_MONTHS && it.weightRate != null }
+        assertEquals("−0.4 lb a week · −1.7 lb a month", s.weightRate)
     }
 }

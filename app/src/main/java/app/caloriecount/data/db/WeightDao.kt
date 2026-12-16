@@ -15,6 +15,12 @@ interface WeightDao {
     @Query("SELECT * FROM weight_log WHERE date BETWEEN :start AND :end ORDER BY date, minuteOfDay IS NOT NULL, minuteOfDay, id")
     fun observeBetween(start: LocalDate, end: LocalDate): Flow<List<WeightLog>>
 
+    @Query("SELECT * FROM weight_log ORDER BY date, minuteOfDay IS NOT NULL, minuteOfDay, id LIMIT 1")
+    fun observeFirst(): Flow<WeightLog?>
+
+    @Query("SELECT * FROM weight_log ORDER BY date DESC, minuteOfDay IS NOT NULL DESC, minuteOfDay DESC, id DESC LIMIT 1")
+    fun observeLast(): Flow<WeightLog?>
+
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(log: WeightLog): Long
 
     @Query("UPDATE weight_log SET weightLb = :weightLb WHERE id = :id")

@@ -3,6 +3,7 @@ package app.caloriecount.domain
 import app.caloriecount.data.db.WeightLog
 import java.time.DayOfWeek
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToLong
 
@@ -20,6 +21,8 @@ data class PeriodStats(
     val fastDays: Int,
     val missingDays: Int,
     val weightChangeLb: Double?,
+    /** Days between the two weigh-ins behind [weightChangeLb]; null when it is null. */
+    val weightSpanDays: Int? = null,
 )
 
 /** [days] covers at least [period] widened to whole weeks; days outside [period] only feed avg/week. */
@@ -32,6 +35,7 @@ fun periodStats(range: TrendRange, period: Period, days: List<DaySummary>, weigh
     val sorted = firstOfEachDay(weightsInPeriod)
     val change = if (sorted.size < 2) null
     else ((sorted.last().weightLb - sorted.first().weightLb) * 10).roundToLong() / 10.0
+    val span = if (sorted.size < 2) null else ChronoUnit.DAYS.between(sorted.first().date, sorted.last().date).toInt()
     return PeriodStats(
         averagePerDay = average,
         averagePerWeek = if (range == TrendRange.WEEK) null else averageOfEstimates(weekGroups(period, days)),
@@ -40,6 +44,7 @@ fun periodStats(range: TrendRange, period: Period, days: List<DaySummary>, weigh
         fastDays = inPeriod.count { it.state == DayState.FAST },
         missingDays = inPeriod.count { it.state == DayState.MISSING },
         weightChangeLb = change,
+        weightSpanDays = span,
     )
 }
 

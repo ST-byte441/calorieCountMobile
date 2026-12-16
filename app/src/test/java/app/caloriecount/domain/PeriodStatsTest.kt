@@ -34,7 +34,7 @@ class PeriodStatsTest {
             TrendRange.WEEK, week, days,
             listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)),
         )
-        assertEquals(PeriodStats(1375, null, null, daysOver = 1, fastDays = 1, missingDays = 1, weightChangeLb = -0.6), stats)
+        assertEquals(PeriodStats(1375, null, null, daysOver = 1, fastDays = 1, missingDays = 1, weightChangeLb = -0.6, weightSpanDays = 4), stats)
     }
 
     @Test fun changeUsesFirstOfEachDay() {
@@ -56,6 +56,7 @@ class PeriodStatsTest {
         assertEquals(5, stats.missingDays)
         assertNull(stats.averagePerDay)
         assertNull(stats.weightChangeLb)
+        assertNull(stats.weightSpanDays)
     }
 
     @Test fun fastDayNeverOver() {
