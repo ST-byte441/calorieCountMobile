@@ -50,6 +50,8 @@ fun DayScreen(
     reestimateSheet: @Composable (folderId: Long, onDismiss: () -> Unit, onSaved: (ReplacedFolder) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     backupBanner: @Composable () -> Unit = {},
+    /** Shows a back arrow that calls this, for a day opened from another screen. */
+    onBack: (() -> Unit)? = null,
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val calendar by viewModel.calendar.collectAsStateWithLifecycle()
@@ -115,6 +117,11 @@ fun DayScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                    }
+                },
                 title = {
                     // A fixed width keeps the arrows near the date without moving as its length changes.
                     Row(Modifier.widthIn(max = 300.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
