@@ -12,6 +12,7 @@ import app.caloriecount.data.TagResult
 import app.caloriecount.data.db.FoodTag
 import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.AppSettings
+import app.caloriecount.settings.Handedness
 import app.caloriecount.settings.SettingsStore
 import app.caloriecount.ui.weight.parseWeightInput
 import kotlinx.coroutines.CancellationException
@@ -184,6 +185,8 @@ class SettingsViewModel(
             runBackupNow()
         }
     }
+
+    fun setHandedness(h: Handedness) { viewModelScope.launch { settingsStore.setHandedness(h) } }
 
     fun setAutoBackup(on: Boolean) {
         viewModelScope.launch {

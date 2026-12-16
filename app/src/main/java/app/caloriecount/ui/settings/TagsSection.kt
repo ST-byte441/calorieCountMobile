@@ -23,6 +23,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +58,14 @@ import kotlinx.coroutines.launch
 /** What the tag dialog is open on: a new tag (null) or the one with this id. */
 private data class TagEdit(val tag: FoodTag?)
 
-/** The tag list for Settings, with Add, edit, reorder and delete. */
+/** "No tags", "1 tag", "5 tags". */
+internal fun tagCountLabel(n: Int): String = when (n) {
+    0 -> "No tags"
+    1 -> "1 tag"
+    else -> "$n tags"
+}
+
+/** One line in Settings; Manage tags opens the full list in a pop-up, so Settings stays short however many tags there are. */
 @Composable
 fun TagsSection(
     tags: List<FoodTag>,
@@ -54,26 +73,70 @@ fun TagsSection(
     onDelete: (Long) -> Unit,
     onMove: (id: Long, delta: Int) -> Unit,
 ) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Tags", style = MaterialTheme.typography.titleMedium)
+        Text(
+            tagCountLabel(tags.size), Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = { open = true }) { Text("Manage tags") }
+    }
+    if (open) TagsDialog(tags, onSave, onDelete, onMove, onDismiss = { open = false })
+}
+
+/** Full screen: the tag list with Add, edit, reorder and delete. Changes save as they're made. */
+@Composable
+private fun TagsDialog(
+    tags: List<FoodTag>,
+    onSave: suspend (id: Long?, emoji: String, name: String) -> TagResult,
+    onDelete: (Long) -> Unit,
+    onMove: (id: Long, delta: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var editing by remember { mutableStateOf<TagEdit?>(null) }
     var deleting by remember { mutableStateOf<FoodTag?>(null) }
 
-    Text("Tags", style = MaterialTheme.typography.titleMedium)
-    tags.forEachIndexed { i, t ->
-        ListItem(
-            modifier = Modifier.clickable { editing = TagEdit(t) },
-            headlineContent = { Text("${t.emoji} ${t.name}") },
-            // A second line of its own, so the buttons fit next to long names on narrow screens.
-            supportingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ArrowButton(R.drawable.ic_arrow_drop_up, "Move ${t.name} up", { onMove(t.id, -1) }, enabled = i > 0)
-                    ArrowButton(R.drawable.ic_arrow_drop_down, "Move ${t.name} down", { onMove(t.id, 1) }, enabled = i < tags.lastIndex)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { deleting = t }) { Text("Delete") }
-                }
-            },
-        )
+    val listState = rememberLazyListState()
+    // A new tag goes at the end; scroll there so it can be seen.
+    var lastCount by remember { mutableStateOf(tags.size) }
+    LaunchedEffect(tags.size) {
+        if (tags.size > lastCount) listState.animateScrollToItem(tags.lastIndex)
+        lastCount = tags.size
     }
-    OutlinedButton(onClick = { editing = TagEdit(null) }) { Text("Add tag") }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column {
+                Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Close") }
+                    Text("Tags", style = MaterialTheme.typography.titleLarge)
+                }
+                HorizontalDivider()
+                LazyColumn(Modifier.weight(1f), state = listState) {
+                    itemsIndexed(tags, key = { _, t -> t.id }) { i, t ->
+                        ListItem(
+                            modifier = Modifier.clickable { editing = TagEdit(t) },
+                            headlineContent = { Text("${t.emoji} ${t.name}") },
+                            // A second line of its own, so the buttons fit next to long names on narrow screens.
+                            supportingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ArrowButton(R.drawable.ic_arrow_drop_up, "Move ${t.name} up", { onMove(t.id, -1) }, enabled = i > 0)
+                                    ArrowButton(R.drawable.ic_arrow_drop_down, "Move ${t.name} down", { onMove(t.id, 1) }, enabled = i < tags.lastIndex)
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = { deleting = t }) { Text("Delete") }
+                                }
+                            },
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
+                    OutlinedButton(onClick = { editing = TagEdit(null) }) { Text("Add tag") }
+                }
+            }
+        }
+    }
 
     editing?.let { e ->
         TagEditorDialog(e.tag, onSave = onSave, onDismiss = { editing = null })

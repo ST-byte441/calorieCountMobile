@@ -24,6 +24,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.caloriecount.settings.Handedness
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +148,21 @@ fun SettingsScreen(
             }
         } else {
             OutlinedButton(onClick = { editingKey = true }) { Text("Add API key") }
+        }
+
+        HorizontalDivider()
+        Text("Handedness", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.selectableGroup()) {
+            listOf(Handedness.RIGHT to "Right-handed", Handedness.LEFT to "Left-handed").forEach { (h, label) ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected = settings.handedness == h, onClick = { vm.setHandedness(h) }, role = Role.RadioButton),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = settings.handedness == h, onClick = null)
+                    Text(label, Modifier.padding(start = 12.dp))
+                }
+            }
         }
 
         HorizontalDivider()
