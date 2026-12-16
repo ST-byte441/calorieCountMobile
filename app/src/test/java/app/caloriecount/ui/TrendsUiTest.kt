@@ -47,4 +47,14 @@ class TrendsUiTest {
         await("avg/month")
         rule.onNodeWithText("avg/week").assertExists()
     }
+
+    /** The day counts are one line of text between the average tiles and the weight section. */
+    @Test fun countsLineSitsUnderAverageTiles() {
+        tap("Trends")
+        rule.waitUntilAtLeastOneExists(hasText("over goal", substring = true), 10_000)
+        val counts = rule.onNode(hasText("over goal", substring = true)).fetchSemanticsNode().boundsInRoot
+        assertTrue(counts.top >= bounds("avg/day").bottom)
+        assertTrue(counts.bottom <= bounds("Weight").top)
+        rule.onNode(hasText("not logged", substring = true) and hasText("fast", substring = true)).assertExists()
+    }
 }

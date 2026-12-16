@@ -6,6 +6,7 @@ import app.caloriecount.domain.DaySummary
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.PeriodStats
 import app.caloriecount.domain.TrendRange
+import app.caloriecount.domain.weightRates
 import app.caloriecount.ui.format.formatCalories
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -24,25 +25,39 @@ fun calorieBars(days: List<DaySummary>): List<CalorieBar> = days.map { d ->
     }
 }
 
-/** One stat under the calorie chart: a number above a short label. */
+/** One stat tile: a number above a short label. */
 data class StatTile(val value: String, val label: String)
 
-/** Avg/day, then avg/week (Month, 3M) and avg/month (3M), then the day counts. An average with nothing to count is "—". */
+/** Avg/day, then avg/week (Month, 3M) and avg/month (3M). An average with nothing to count is "—". */
 fun statTiles(range: TrendRange, stats: PeriodStats): List<StatTile> = buildList {
     add(StatTile(stats.averagePerDay.orDash(), "avg/day"))
     if (range != TrendRange.WEEK) add(StatTile(stats.averagePerWeek.orDash(), "avg/week"))
     if (range == TrendRange.THREE_MONTHS) add(StatTile(stats.averagePerMonth.orDash(), "avg/month"))
-    add(StatTile(stats.daysOver.toString(), "over goal"))
-    add(StatTile(stats.fastDays.toString(), "fast"))
-    add(StatTile(stats.missingDays.toString(), "not logged"))
 }
 
 private fun Int?.orDash(): String = this?.let { formatCalories(it) } ?: "—"
 
-/** "−0.6 lb" or "+0.4 lb"; null without two days of weigh-ins. */
-fun weightChangeText(stats: PeriodStats): String? = stats.weightChangeLb?.let { c ->
-    val sign = if (c < 0) "−" else "+"
-    sign + String.format(Locale.US, "%.1f", kotlin.math.abs(c)) + " lb"
+/** "4 over goal · 2 fast · 3 not logged", under the average tiles. */
+fun countsText(stats: PeriodStats): String =
+    "${stats.daysOver} over goal · ${stats.fastDays} fast · ${stats.missingDays} not logged"
+
+/** Total since the first weigh-in ever, then the period's change ("—" without two weighed days); none without a total. */
+fun weightTiles(totalLb: Double?, stats: PeriodStats): List<StatTile> =
+    if (totalLb == null) emptyList()
+    else listOf(StatTile(signedLb(totalLb), "total"), StatTile(stats.weightChangeLb?.let(::signedLb) ?: "—", "change"))
+
+/** "−0.2 lb a week" (Month), plus " · −1.0 lb a month" (3M); null in Week or without a rate. */
+fun weightRateText(range: TrendRange, stats: PeriodStats): String? {
+    if (range == TrendRange.WEEK) return null
+    val r = weightRates(stats.weightChangeLb, stats.weightSpanDays) ?: return null
+    val week = "${signedLb(r.perWeekLb)} a week"
+    return if (range == TrendRange.THREE_MONTHS) "$week · ${signedLb(r.perMonthLb)} a month" else week
+}
+
+/** "−0.6 lb" or "+0.4 lb". */
+private fun signedLb(lb: Double): String {
+    val sign = if (lb < 0) "−" else "+"
+    return sign + String.format(Locale.US, "%.1f", kotlin.math.abs(lb)) + " lb"
 }
 
 private val dayFmt = DateTimeFormatter.ofPattern("MMM d", Locale.US)
@@ -68,6 +83,10 @@ data class TrendsUiState(
     val goalWeightLb: Double?,
     /** Empty until the period has loaded. */
     val tiles: List<StatTile>,
-    val weightChange: String?,
+    /** Null until the period has loaded. */
+    val counts: String?,
+    /** Empty with fewer than two weigh-ins ever. */
+    val weightTiles: List<StatTile>,
+    val weightRate: String?,
     val canGoForward: Boolean,
 )

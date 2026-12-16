@@ -32,28 +32,24 @@ class TrendsModelTest {
         assertEquals(0, calorieBars(days)[2].calories)
     }
 
-    private fun stats(week: Int? = null, month: Int? = null, perDay: Int? = 1375, change: Double? = null) =
-        PeriodStats(perDay, week, month, daysOver = 1, fastDays = 1, missingDays = 1, weightChangeLb = change)
+    private fun stats(week: Int? = null, month: Int? = null, perDay: Int? = 1375, change: Double? = null, span: Int? = null) =
+        PeriodStats(perDay, week, month, daysOver = 1, fastDays = 1, missingDays = 1, weightChangeLb = change, weightSpanDays = span)
 
     @Test fun tilesForWeek() {
         val stats = periodStats(TrendRange.WEEK, week, days, emptyList())
-        assertEquals(
-            listOf(StatTile("1,375", "avg/day"), StatTile("1", "over goal"), StatTile("1", "fast"), StatTile("1", "not logged")),
-            statTiles(TrendRange.WEEK, stats),
-        )
+        assertEquals(listOf(StatTile("1,375", "avg/day")), statTiles(TrendRange.WEEK, stats))
     }
 
     @Test fun tilesForMonth() {
         assertEquals(
-            listOf("avg/day", "avg/week", "over goal", "fast", "not logged"),
-            statTiles(TrendRange.MONTH, stats(week = 12940)).map { it.label },
+            listOf(StatTile("1,375", "avg/day"), StatTile("12,940", "avg/week")),
+            statTiles(TrendRange.MONTH, stats(week = 12940)),
         )
-        assertEquals(StatTile("12,940", "avg/week"), statTiles(TrendRange.MONTH, stats(week = 12940))[1])
     }
 
     @Test fun tilesForThreeMonths() {
         val tiles = statTiles(TrendRange.THREE_MONTHS, stats(week = 12940, month = 54267))
-        assertEquals(listOf("avg/day", "avg/week", "avg/month", "over goal", "fast", "not logged"), tiles.map { it.label })
+        assertEquals(listOf("avg/day", "avg/week", "avg/month"), tiles.map { it.label })
         assertEquals("54,267", tiles[2].value)
     }
 
@@ -62,14 +58,38 @@ class TrendsModelTest {
         // Nothing logged yet this month: the tiles stay, with a dash.
         assertEquals(
             listOf(StatTile("—", "avg/day"), StatTile("—", "avg/week"), StatTile("—", "avg/month")),
-            statTiles(TrendRange.THREE_MONTHS, stats(perDay = null)).take(3),
+            statTiles(TrendRange.THREE_MONTHS, stats(perDay = null)),
         )
     }
 
-    @Test fun weightChangeSigns() {
-        assertEquals("−0.6 lb", weightChangeText(stats(change = -0.6)))
-        assertEquals("+0.4 lb", weightChangeText(stats(change = 0.4)))
-        assertNull(weightChangeText(stats(change = null)))
+    @Test fun countsLine() {
+        assertEquals("1 over goal · 1 fast · 1 not logged", countsText(stats()))
+    }
+
+    @Test fun weightTilesHiddenWithoutTotal() {
+        assertEquals(emptyList<StatTile>(), weightTiles(null, stats(change = null)))
+    }
+
+    @Test fun weightTilesTotalOnlyWhenPeriodEmpty() {
+        assertEquals(listOf(StatTile("−8.4 lb", "total"), StatTile("—", "change")), weightTiles(-8.4, stats(change = null)))
+    }
+
+    @Test fun weightTilesBoth() {
+        assertEquals(StatTile("+0.4 lb", "change"), weightTiles(-8.4, stats(change = 0.4))[1])
+    }
+
+    @Test fun weightSigns() {
+        assertEquals("−0.6 lb", weightTiles(-0.6, stats()).first().value)
+        assertEquals("+0.4 lb", weightTiles(0.4, stats()).first().value)
+        assertEquals("+0.0 lb", weightTiles(0.0, stats()).first().value)
+    }
+
+    @Test fun rateTextPerRange() {
+        val s = stats(change = -3.0, span = 30)
+        assertNull(weightRateText(TrendRange.WEEK, s))
+        assertEquals("−0.7 lb a week", weightRateText(TrendRange.MONTH, s))
+        assertEquals("−0.7 lb a week · −3.0 lb a month", weightRateText(TrendRange.THREE_MONTHS, s))
+        assertNull(weightRateText(TrendRange.THREE_MONTHS, stats(change = -3.0, span = 6)))
     }
 
     @Test fun periodLabels() {
