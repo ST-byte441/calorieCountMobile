@@ -78,26 +78,27 @@ fun AppNav() {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    fun openSettings() {
-        nav.navigate(SETTINGS) {
+    /**
+     * Switches tabs. Each tab keeps its own state (such as the Trends range) while another tab is open, but a day opened
+     * from Trends is closed first: saved with the tab, it would come back every time the tab is opened again.
+     */
+    fun openTab(route: String) {
+        while (nav.currentDestination?.route == DAY) nav.popBackStack()
+        nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
+    fun openSettings() = openTab(SETTINGS)
     Scaffold(
         bottomBar = {
             NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
-                        selected = current == tab.route,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        // A day opened from Trends still belongs to the Trends tab.
+                        selected = current == tab.route || (current == DAY && tab.route == TRENDS),
+                        onClick = { openTab(tab.route) },
                         // The visible label already names the tab for screen readers.
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { Text(tab.label) },
@@ -112,7 +113,10 @@ fun AppNav() {
                 DayDestination(container.today.date(), onFixBackup = ::openSettings)
             }
             composable(DAY, arguments = listOf(navArgument("epochDay") { type = NavType.LongType })) { entry ->
-                DayDestination(LocalDate.ofEpochDay(entry.arguments!!.getLong("epochDay")), onFixBackup = ::openSettings)
+                DayDestination(
+                    LocalDate.ofEpochDay(entry.arguments!!.getLong("epochDay")), onFixBackup = ::openSettings,
+                    onBack = { if (nav.currentDestination?.route == DAY) nav.popBackStack() },
+                )
             }
             composable(TRENDS) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
@@ -179,7 +183,7 @@ private fun rememberAllowInstalls(): () -> Unit {
 }
 
 @Composable
-private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
+private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit, onBack: (() -> Unit)? = null) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
@@ -216,7 +220,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
                 onCancel = updates::cancel, onAllow = allowInstalls,
             )
         }
-    }, addFoodSheet = { d, folderId, onDismiss, onAdded ->
+    }, onBack = onBack, addFoodSheet = { d, folderId, onDismiss, onAdded ->
         val addVm: AddFoodViewModel = viewModel(
             key = "add-$d-$folderId",
             factory = viewModelFactory {

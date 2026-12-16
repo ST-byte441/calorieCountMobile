@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -139,6 +141,10 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         markerController = CartesianMarkerController.rememberToggleOnTap(),
     )
     Box(modifier.fillMaxWidth().height(220.dp)) {
-        CartesianChartHost(chart = chart, modelProducer = producer)
+        // The chart saves its tapped bar, and a restored tap would open that day again each time Trends comes back
+        // (after Back, a tab switch or a rotation). Saving nothing makes every visit start with no bar tapped.
+        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+            CartesianChartHost(chart = chart, modelProducer = producer)
+        }
     }
 }
