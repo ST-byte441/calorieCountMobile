@@ -3,6 +3,10 @@ package app.caloriecount.ui.trends
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -57,19 +61,30 @@ fun TrendsScreen(vm: TrendsViewModel, onOpenDay: (LocalDate) -> Unit) {
     }
 }
 
-/** Stat tiles sharing one row equally; at most three, so they never wrap. */
+/**
+ * Stat tiles sharing one row equally; at most three, so they never wrap. Each value and label stays on one line,
+ * shrinking to fit at large font sizes. (No IntrinsicSize.Min for equal heights: it measures auto-sized text too short.)
+ */
 @Composable
-private fun StatRow(tiles: List<StatTile>) {
+internal fun StatRow(tiles: List<StatTile>) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.forEach { t ->
             Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(t.value, style = MaterialTheme.typography.titleMedium)
-                    Text(t.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                    OneLine(t.value, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface)
+                    OneLine(t.label, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun OneLine(text: String, style: TextStyle, color: Color) {
+    Text(
+        text, style = style, color = color, maxLines = 1, softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
+    )
 }
 
 @Composable

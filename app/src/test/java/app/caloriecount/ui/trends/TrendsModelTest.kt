@@ -84,6 +84,11 @@ class TrendsModelTest {
         assertEquals("+0.0 lb", weightTiles(0.0, stats()).first().value)
     }
 
+    /** A slow loss that rounds to 0.0 a week must not read "+0.0 lb a week" next to a falling monthly rate. */
+    @Test fun zeroRateHasNoSign() {
+        assertEquals("0.0 lb a week · −0.1 lb a month", weightRateText(TrendRange.THREE_MONTHS, stats(change = -0.2, span = 60)))
+    }
+
     @Test fun rateTextPerRange() {
         val s = stats(change = -3.0, span = 30)
         assertNull(weightRateText(TrendRange.WEEK, s))

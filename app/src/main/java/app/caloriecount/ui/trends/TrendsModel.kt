@@ -50,9 +50,12 @@ fun weightTiles(totalLb: Double?, stats: PeriodStats): List<StatTile> =
 fun weightRateText(range: TrendRange, stats: PeriodStats): String? {
     if (range == TrendRange.WEEK) return null
     val r = weightRates(stats.weightChangeLb, stats.weightSpanDays) ?: return null
-    val week = "${signedLb(r.perWeekLb)} a week"
-    return if (range == TrendRange.THREE_MONTHS) "$week · ${signedLb(r.perMonthLb)} a month" else week
+    val week = "${rateLb(r.perWeekLb)} a week"
+    return if (range == TrendRange.THREE_MONTHS) "$week · ${rateLb(r.perMonthLb)} a month" else week
 }
+
+/** Like [signedLb], but a rate that rounds to zero is "0.0 lb", so it can't read as a gain next to a loss. */
+private fun rateLb(lb: Double): String = if (lb == 0.0) "0.0 lb" else signedLb(lb)
 
 /** "−0.6 lb" or "+0.4 lb". */
 private fun signedLb(lb: Double): String {
