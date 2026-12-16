@@ -11,7 +11,13 @@ class PeriodsTest {
     @Test fun week() = assertEquals(Period(d(12, 7), d(12, 13)), periodContaining(TrendRange.WEEK, dec12))
     @Test fun month() = assertEquals(Period(d(12, 1), d(12, 31)), periodContaining(TrendRange.MONTH, dec12))
     @Test fun threeMonths() =
-        assertEquals(Period(d(9, 14), d(12, 13)), periodContaining(TrendRange.THREE_MONTHS, dec12))
+        assertEquals(Period(d(10, 1), d(12, 31)), periodContaining(TrendRange.THREE_MONTHS, dec12))
+    @Test fun threeMonthsAcrossYear() =
+        assertEquals(Period(d(11, 1), d(1, 31, 2027)), periodContaining(TrendRange.THREE_MONTHS, d(1, 15, 2027)))
+    @Test fun wholeWeeks() {
+        assertEquals(Period(d(11, 30), d(1, 3, 2027)), Period(d(12, 1), d(12, 31)).wholeWeeks())
+        assertEquals(Period(d(12, 7), d(12, 13)), Period(d(12, 7), d(12, 13)).wholeWeeks())
+    }
     @Test fun weekShift() =
         assertEquals(Period(d(11, 30), d(12, 6)), periodContaining(TrendRange.WEEK, dec12).shift(TrendRange.WEEK, -1))
     @Test fun monthShiftBack() =
@@ -23,6 +29,8 @@ class PeriodsTest {
         )
     @Test fun threeMonthsShift() {
         val p = periodContaining(TrendRange.THREE_MONTHS, dec12)
-        assertEquals(Period(d(6, 15), d(9, 13)), p.shift(TrendRange.THREE_MONTHS, -1))
+        val back = p.shift(TrendRange.THREE_MONTHS, -1)
+        assertEquals(Period(d(7, 1), d(9, 30)), back)
+        assertEquals(p, back.shift(TrendRange.THREE_MONTHS, 1))
     }
 }

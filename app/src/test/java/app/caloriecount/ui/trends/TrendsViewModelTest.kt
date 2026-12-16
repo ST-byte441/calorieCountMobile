@@ -6,8 +6,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.DayRepository
+import app.caloriecount.data.NewEntry
 import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
+import app.caloriecount.data.db.EntrySource
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.TrendRange
 import app.caloriecount.settings.SettingsStore
@@ -66,23 +68,23 @@ class TrendsViewModelTest {
 
     @Test fun navigation() = runTest {
         val vm = vm()
-        val s0 = vm.await { it.summary.isNotEmpty() }
+        val s0 = vm.await { it.tiles.isNotEmpty() }
         assertFalse(s0.canGoForward)
         assertEquals("Dec 7 – Dec 13", s0.label)
         assertEquals(7, s0.bars.size)
 
         vm.next() // no-op on current period
-        assertEquals("Dec 7 – Dec 13", vm.await { it.summary.isNotEmpty() }.label)
+        assertEquals("Dec 7 – Dec 13", vm.await { it.tiles.isNotEmpty() }.label)
 
         vm.previous()
-        val prev = vm.await { it.label == "Nov 30 – Dec 6" && it.summary.isNotEmpty() }
+        val prev = vm.await { it.label == "Nov 30 – Dec 6" && it.tiles.isNotEmpty() }
         assertTrue(prev.canGoForward)
 
         vm.next()
-        assertFalse(vm.await { it.label == "Dec 7 – Dec 13" && it.summary.isNotEmpty() }.canGoForward)
+        assertFalse(vm.await { it.label == "Dec 7 – Dec 13" && it.tiles.isNotEmpty() }.canGoForward)
 
         vm.setRange(TrendRange.MONTH)
-        val m = vm.await { it.range == TrendRange.MONTH && it.summary.isNotEmpty() }
+        val m = vm.await { it.range == TrendRange.MONTH && it.tiles.isNotEmpty() }
         assertEquals("December 2026", m.label)
         assertFalse(m.canGoForward)
     }
@@ -95,5 +97,28 @@ class TrendsViewModelTest {
         val s = vm().await { it.weights.size == 2 }
         assertEquals(listOf(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 10)), s.weights.map { it.date })
         assertEquals(180.0, s.weights[0].weightLb, 0.0001)
+    }
+
+    @Test fun threeMonthsIsCalendarMonths() = runTest {
+        val vm = vm()
+        vm.setRange(TrendRange.THREE_MONTHS)
+        val s = vm.await { it.range == TrendRange.THREE_MONTHS && it.tiles.isNotEmpty() }
+        assertEquals("Oct – Dec 2026", s.label)
+        assertEquals(92, s.bars.size)
+        assertEquals(LocalDate.of(2026, 10, 1), s.bars.first().date)
+        vm.previous()
+        assertEquals(92, vm.await { it.label == "Jul – Sep 2026" && it.tiles.isNotEmpty() }.bars.size)
+    }
+
+    /** Nov 30 is in December's first week, so it feeds avg/week, but not December's own counts. */
+    @Test fun monthAverageUsesWholeEdgeWeek() = runTest {
+        DayRepository(db, today).addEntries(LocalDate.of(2026, 11, 30), listOf(NewEntry("Feast", 7000)), EntrySource.MANUAL)
+        val vm = vm()
+        vm.setRange(TrendRange.MONTH)
+        val s = vm.await { it.range == TrendRange.MONTH && it.tiles.any { t -> t.label == "avg/week" && t.value == "49,000" } }
+        val tiles = s.tiles.associate { it.label to it.value }
+        assertEquals("—", tiles["avg/day"])
+        assertEquals("11", tiles["not logged"])
+        assertEquals(31, s.bars.size)
     }
 }
