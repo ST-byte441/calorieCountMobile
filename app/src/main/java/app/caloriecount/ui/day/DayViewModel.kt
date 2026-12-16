@@ -90,10 +90,9 @@ class DayViewModel(
     private val tags: Flow<List<FoodTag>> = flowOf(emptyList()),
     /** Read at start and on each resume, as the key is changed in Settings. */
     private val hasApiKey: () -> Boolean = { false },
-    handedness: Flow<Handedness> = flowOf(Handedness.RIGHT),
+    /** Which side the drag handles go on; see [Handedness]. Shared app-wide, so a new day starts with the real value. */
+    val handedness: StateFlow<Handedness> = MutableStateFlow(Handedness.RIGHT),
 ) : ViewModel() {
-    /** Which side the drag handles go on; see [Handedness]. */
-    val handedness: StateFlow<Handedness> = handedness.stateIn(viewModelScope, SharingStarted.Eagerly, Handedness.RIGHT)
     val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
     private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
     /** Each is delivered once. */

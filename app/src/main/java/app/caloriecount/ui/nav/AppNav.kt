@@ -12,7 +12,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -189,7 +188,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
                 DayViewModel(
                     container.days, container.folders, container.order, container.today, date, container.openFolders,
                     container.tags.observeAll(), hasApiKey = { !container.apiKeys.get().isNullOrBlank() },
-                    handedness = container.settings.settings.map { it.handedness },
+                    handedness = container.handedness,
                 )
             }
         },
