@@ -18,11 +18,13 @@ import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Today
+import app.caloriecount.settings.Handedness
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -74,6 +76,16 @@ class DayViewModelTest {
 
     private suspend fun DayViewModel.await(p: (DayUiState) -> Boolean): DayUiState =
         withContext(Dispatchers.Default) { withTimeout(10_000) { state.first(p) } }
+
+    /** Each day gets its own view model; it must start with the owner's handedness, not draw the handle on the wrong side first. */
+    @Test fun handednessIsTheSharedValueFromTheStart() {
+        Dispatchers.setMain(StandardTestDispatcher()) // nothing queued on Main has run yet
+        val shared = MutableStateFlow(Handedness.LEFT)
+        val v = DayViewModel(
+            repo, FolderRepository(db), OrderRepository(db), today, dec12, openFolders, db.tagDao().observeAll(), handedness = shared,
+        ).also { created += it }
+        assertEquals(Handedness.LEFT, v.handedness.value)
+    }
 
     @Test fun overGoalState() = runTest {
         repo.addEntries(dec12, listOf(NewEntry("Pizza", 1500), NewEntry("Pasta", 750)), EntrySource.MANUAL)

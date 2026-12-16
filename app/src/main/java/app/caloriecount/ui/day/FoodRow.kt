@@ -41,6 +41,8 @@ fun FoodRow(
     onMoveBy: (Int) -> Unit,
     /** Goes on the drag handle; see [dragHandle]. */
     handleModifier: Modifier,
+    /** True for right-handed owners, so a thumb on the right edge doesn't pick the food up. */
+    handleOnLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
     ListItem(
@@ -61,7 +63,8 @@ fun FoodRow(
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
         },
-        trailingContent = { DragHandle(entry.name, handleModifier) },
+        leadingContent = if (handleOnLeft) { { DragHandle(entry.name, handleModifier) } } else null,
+        trailingContent = if (handleOnLeft) null else { { DragHandle(entry.name, handleModifier) } },
     )
 }
 
@@ -71,7 +74,7 @@ internal fun moveActions(onMoveBy: (Int) -> Unit) = listOf(
     CustomAccessibilityAction("Move down") { onMoveBy(1); true },
 )
 
-/** The ⠿ at the end of a row. A node of its own, so it can be found and labelled apart from the row. */
+/** The ⠿ at the start or end of a row. A node of its own, so it can be found and labelled apart from the row. */
 @Composable
 internal fun DragHandle(name: String, handleModifier: Modifier) {
     Icon(

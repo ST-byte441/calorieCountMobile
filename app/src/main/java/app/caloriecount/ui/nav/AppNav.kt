@@ -188,6 +188,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit) {
                 DayViewModel(
                     container.days, container.folders, container.order, container.today, date, container.openFolders,
                     container.tags.observeAll(), hasApiKey = { !container.apiKeys.get().isNullOrBlank() },
+                    handedness = container.handedness,
                 )
             }
         },

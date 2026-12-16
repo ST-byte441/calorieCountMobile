@@ -14,6 +14,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.time.Instant
 
+/** Which hand the owner uses. The drag handle on Today goes on the other side, away from the thumb. */
+enum class Handedness { RIGHT, LEFT }
+
 data class AppSettings(
     val goalWeightLb: Double? = null,
     val autoBackupEnabled: Boolean = true,
@@ -26,6 +29,8 @@ data class AppSettings(
     val dismissedUpdateVersion: String? = null,
     /** What the last update check found, so it can be offered again without another request. */
     val cachedRelease: Release? = null,
+    /** Kept on the phone only; not in backups. */
+    val handedness: Handedness = Handedness.RIGHT,
 )
 
 /** DataStore file name; backup rules reference datastore/settings.preferences_pb. */
@@ -46,6 +51,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             cachedRelease = p[CACHED_RELEASE]?.let {
                 try { json.decodeFromString<Release>(it) } catch (_: SerializationException) { null }
             },
+            handedness = p[HANDEDNESS]?.let { v -> Handedness.entries.firstOrNull { it.name == v } } ?: Handedness.RIGHT,
         )
     }
 
@@ -95,6 +101,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[DISMISSED_UPDATE] = version }
     }
 
+    suspend fun setHandedness(h: Handedness) {
+        dataStore.edit { it[HANDEDNESS] = h.name }
+    }
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
@@ -107,5 +117,6 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val LAST_ERROR = stringPreferencesKey("last_backup_error")
         val BANNER_DISMISSED = booleanPreferencesKey("backup_banner_dismissed")
+        val HANDEDNESS = stringPreferencesKey("handedness")
     }
 }

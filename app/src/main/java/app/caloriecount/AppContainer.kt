@@ -21,6 +21,7 @@ import app.caloriecount.llm.AnthropicCalorieEstimator
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.settings.AndroidKeystoreKeyProvider
 import app.caloriecount.settings.ApiKeyStore
+import app.caloriecount.settings.Handedness
 import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SETTINGS_DATASTORE_NAME
 import app.caloriecount.settings.SECURE_PREFS_NAME
@@ -33,6 +34,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import okhttp3.OkHttpClient
 import java.io.File
 
@@ -56,6 +61,11 @@ class AppContainer(
     val tags: TagRepository by lazy { TagRepository(db) }
     /** Ids of the folders shown open. In memory only, so folders start closed. */
     val openFolders = MutableStateFlow<Set<Long>>(emptySet())
+    /** Held for the app's life, so each day's screen starts with the owner's hand rather than the default. */
+    val handedness: StateFlow<Handedness> by lazy {
+        settings.settings.map { it.handedness }
+            .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), SharingStarted.Eagerly, Handedness.RIGHT)
+    }
     val goals: GoalRepository by lazy { GoalRepository(db, today) }
     val weights: WeightRepository by lazy { WeightRepository(db) }
     val settings: SettingsStore by lazy { SettingsStore(appContext.settingsDataStore) }

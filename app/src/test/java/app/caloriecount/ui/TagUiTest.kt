@@ -5,7 +5,11 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextReplacement
+import app.caloriecount.settings.Handedness
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -37,7 +41,9 @@ class TagUiTest {
 
     @Test fun addTagFromGridShowsInSettings() {
         tap("Settings")
-        scrollTap("Add tag")
+        scrollTap("Manage tags")
+        await("Add tag")
+        tap("Add tag")
         rule.onNode(hasText("Name") and hasSetTextAction()).performTextInput("Pasta")
         rule.onNodeWithContentDescription("Emoji 🍝").performClick()
         tap("Save")
@@ -56,5 +62,42 @@ class TagUiTest {
         tap("☕ Coffee & tea")
         tap("Save")
         await("☕ Latte")
+    }
+    private val container get() = (rule.activity.application as CalorieApp).container
+
+    @Test fun editTagInsidePopupKeepsPopupOpen() {
+        tap("Settings")
+        scrollTap("Manage tags")
+        tap("☕ Coffee & tea")
+        await("Edit tag")
+        rule.onNode(hasText("Name") and hasSetTextAction()).performTextReplacement("Coffee")
+        tap("Save")
+        await("☕ Coffee")
+        rule.onNodeWithContentDescription("Close").assertIsDisplayed()
+    }
+
+    @Test fun closeReturnsToSettings() {
+        tap("Settings")
+        scrollTap("Manage tags")
+        await("Add tag")
+        rule.onNodeWithContentDescription("Close").performClick()
+        awaitGone("Add tag")
+        rule.onNode(hasText("Manage tags") and hasClickAction()).assertExists()
+    }
+
+    @Test fun addTagStaysVisibleWithManyTags() {
+        val tags = container.tags
+        runBlocking(Dispatchers.IO) { repeat(12) { tags.add("🍎", "Extra $it") } }
+        tap("Settings")
+        scrollTap("Manage tags")
+        await("Add tag")
+        rule.onNode(hasText("Add tag") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun handednessChoiceIsSaved() {
+        tap("Settings")
+        scrollTap("Left-handed")
+        val settings = container.settings
+        rule.waitUntil(10_000) { runBlocking(Dispatchers.IO) { settings.settings.first().handedness == Handedness.LEFT } }
     }
 }

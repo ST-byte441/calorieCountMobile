@@ -32,6 +32,7 @@ import app.caloriecount.domain.DragItem
 import app.caloriecount.domain.DropAction
 import app.caloriecount.domain.ItemRef
 import app.caloriecount.domain.parseServing
+import app.caloriecount.settings.Handedness
 import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.common.TagPicker
@@ -65,6 +66,7 @@ fun DayScreen(
     /** The folder the re-estimate sheet is open for. */
     var reestimating by remember { mutableStateOf<Long?>(null) }
     val openFolders by viewModel.openFolders.collectAsStateWithLifecycle()
+    val handleOnLeft = viewModel.handedness.collectAsStateWithLifecycle().value == Handedness.RIGHT
 
     val listState = rememberLazyListState()
     val drag = remember(listState) { FoodDragState(listState) }
@@ -102,7 +104,7 @@ fun DayScreen(
             e, tagEmoji = s.tags.firstOrNull { it.id == e.tagId }?.emoji, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
             onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
             onMove = { moving = e }, onMoveBy = { viewModel.moveBy(ItemRef.Food(e.id), it) },
-            handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)),
+            handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)), handleOnLeft = handleOnLeft,
             modifier = rowModifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
                 .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f),
         )
@@ -195,7 +197,7 @@ fun DayScreen(
                                         onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
                                         onReestimate = { reestimating = folder.id }, canReestimate = s.hasApiKey,
                                         onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
-                                        handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)),
+                                        handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)), handleOnLeft = handleOnLeft,
                                         modifier = Modifier.insertLine(drag, folderKey(folder.id))
                                             .dropHighlight(drag, foodKey = null, folderId = folder.id)
                                             .alpha(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
