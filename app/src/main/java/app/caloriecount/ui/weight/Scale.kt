@@ -41,6 +41,7 @@ import app.caloriecount.domain.isSunUp
 import app.caloriecount.domain.moonPhase
 import app.caloriecount.domain.timeOfDay
 import app.caloriecount.ui.format.formatWeight
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.PI
@@ -65,29 +66,27 @@ private const val SUN_R = 5f
 private const val MOON_R = 7f
 
 /**
- * A digital bathroom scale showing [shown]'s weight, with a small sun or moon above it marking when it was logged.
- * An untimed weigh-in leaves the sky empty, and `null` blanks the display. [flash] tints the display "saved" green.
+ * A digital bathroom scale showing [shown]'s weight, with a small sun or moon above it for the time of day [now],
+ * the moon in its real phase. `null` blanks the display. [flash] tints the display "saved" green.
  */
 @Composable
-fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Scale(shown: WeightLog?, now: LocalDateTime, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val target = shown?.weightLb?.toFloat()
     // Keep the last weight so a blank day doesn't make the next weight count up from zero.
     val held = remember { floatArrayOf(target ?: 0f) }
     if (target != null) held[0] = target
     val animatedWeight by animateFloatAsState(held[0], label = "weight")
 
-    val minute = shown?.minuteOfDay
-    val sunUp = minute?.let(::isSunUp)
-    val targetFraction = minute?.let(::arcFraction) ?: 0f
+    val minute = now.hour * 60 + now.minute
+    val sunUp = isSunUp(minute)
+    val targetFraction = arcFraction(minute)
     // A new Animatable when the body switches between sun and moon, so it appears in place instead of sliding back.
     val fraction = remember(sunUp) { Animatable(targetFraction) }
     LaunchedEffect(fraction, targetFraction) { fraction.animateTo(targetFraction) }
-    val sunColor by animateColorAsState(
-        minute?.let { sunColor(timeOfDay(it)) } ?: DaySun, label = "sunColor",
-    )
-    val phase = remember(shown?.date, minute) {
-        if (shown != null && minute != null && !isSunUp(minute)) moonPhase(shown.date, minute, ZoneId.systemDefault())
-        else null
+    val sunColor by animateColorAsState(sunColor(timeOfDay(minute)), label = "sunColor")
+    val date = now.toLocalDate()
+    val phase = remember(date, minute) {
+        if (!sunUp) moonPhase(date, minute, ZoneId.systemDefault()) else null
     }
     val lcd by animateColorAsState(if (flash) SavedGreen else LcdBackground, label = "lcd")
     val digits by animateColorAsState(if (flash) Color.White else LcdDigits, label = "digits")
@@ -104,14 +103,12 @@ fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modi
         val unit = maxWidth / GRID_W
         Canvas(Modifier.fillMaxSize()) {
             val u = size.width / GRID_W
-            if (sunUp != null) {
-                val angle = fraction.value * PI
-                val center = Offset(
-                    (ARC_CX - ARC_HALF_WIDTH * cos(angle).toFloat()) * u,
-                    (ARC_BASE_Y - ARC_HEIGHT * sin(angle).toFloat()) * u,
-                )
-                if (sunUp) drawSun(center, SUN_R * u, sunColor) else phase?.let { drawMoon(center, MOON_R * u, it) }
-            }
+            val angle = fraction.value * PI
+            val center = Offset(
+                (ARC_CX - ARC_HALF_WIDTH * cos(angle).toFloat()) * u,
+                (ARC_BASE_Y - ARC_HEIGHT * sin(angle).toFloat()) * u,
+            )
+            if (sunUp) drawSun(center, SUN_R * u, sunColor) else phase?.let { drawMoon(center, MOON_R * u, it) }
             drawRoundRect(Platform, Offset(40f * u, 52f * u), Size(160f * u, 150f * u), CornerRadius(28f * u))
             drawRoundRect(
                 PlatformEdge, Offset(40f * u, 52f * u), Size(160f * u, 150f * u), CornerRadius(28f * u),
