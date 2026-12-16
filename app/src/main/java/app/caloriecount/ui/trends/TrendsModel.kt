@@ -26,8 +26,7 @@ fun calorieBars(days: List<DaySummary>): List<CalorieBar> = days.map { d ->
 
 fun summaryText(stats: PeriodStats): String {
     val parts = mutableListOf(
-        "Total ${formatCalories(stats.totalCalories)}",
-        "Avg ${stats.averageCalories?.let { formatCalories(it) } ?: "—"}/day",
+        "Avg ${stats.averagePerDay?.let { formatCalories(it) } ?: "—"}/day",
         "${stats.fastDays} fast",
         "${stats.missingDays} not logged",
         "${stats.daysOver} over",

@@ -33,21 +33,21 @@ class TrendsModelTest {
     }
 
     @Test fun summaryTextExample() {
-        val stats = periodStats(days, listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)))
-        assertEquals("Total 5,500 · Avg 1,375/day · 1 fast · 1 not logged · 1 over · −0.6 lb", summaryText(stats))
+        val stats = periodStats(TrendRange.WEEK, Period(d(7), d(13)), days, listOf(WeightLog(date = d(7), minuteOfDay = null, weightLb = 182.4), WeightLog(date = d(11), minuteOfDay = null, weightLb = 181.8)))
+        assertEquals("Avg 1,375/day · 1 fast · 1 not logged · 1 over · −0.6 lb", summaryText(stats))
     }
 
     @Test fun summaryTextPositiveChange() {
         assertEquals(
-            "Total 0 · Avg 1,000/day · 0 fast · 0 not logged · 0 over · +0.4 lb",
-            summaryText(PeriodStats(0, 1000, 0, 0, 0, 0.4)),
+            "Avg 1,000/day · 0 fast · 0 not logged · 0 over · +0.4 lb",
+            summaryText(PeriodStats(1000, null, null, 0, 0, 0, 0.4)),
         )
     }
 
     @Test fun summaryTextNoData() {
         assertEquals(
-            "Total 0 · Avg —/day · 0 fast · 5 not logged · 0 over",
-            summaryText(PeriodStats(0, null, 0, 5, 0, null)),
+            "Avg —/day · 0 fast · 5 not logged · 0 over",
+            summaryText(PeriodStats(null, null, null, 0, 0, 5, null)),
         )
     }
 

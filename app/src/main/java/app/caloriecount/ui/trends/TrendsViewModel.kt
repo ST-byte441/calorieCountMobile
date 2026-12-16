@@ -50,7 +50,7 @@ class TrendsViewModel(
                 bars = calorieBars(summaries),
                 weights = firstOfEachDay(ws),
                 goalWeightLb = s.goalWeightLb,
-                summary = summaryText(periodStats(summaries, ws)),
+                summary = summaryText(periodStats(sel.range, sel.period, summaries, ws)),
                 canGoForward = sel.period.end.isBefore(today.date()),
             )
         }
