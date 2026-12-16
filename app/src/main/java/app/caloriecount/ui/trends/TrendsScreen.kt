@@ -3,6 +3,11 @@ package app.caloriecount.ui.trends
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -61,20 +66,51 @@ fun TrendsScreen(vm: TrendsViewModel, onOpenDay: (LocalDate) -> Unit) {
     }
 }
 
+private val TileGap = 8.dp
+private val TilePadding = 8.dp
+private val MinTileText = 8.sp
+
 /**
- * Stat tiles sharing one row equally; at most three, so they never wrap. Each value and label stays on one line,
- * shrinking to fit at large font sizes. (No IntrinsicSize.Min for equal heights: it measures auto-sized text too short.)
+ * Stat tiles sharing one row equally, each value and label on one line, shrinking to fit at large font sizes. If even
+ * the smallest text would be cut off, the tiles wrap onto more rows instead. (No IntrinsicSize.Min for equal heights:
+ * it measures auto-sized text too short.)
  */
 @Composable
 internal fun StatRow(tiles: List<StatTile>) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.forEach { t ->
-            Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                    OneLine(t.value, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface)
-                    OneLine(t.label, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    val valueStyle = MaterialTheme.typography.titleMedium
+    val labelStyle = MaterialTheme.typography.bodySmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val share = (maxWidth - TileGap * (tiles.size - 1)) / tiles.size - TilePadding * 2
+        val sharePx = with(density) { share.toPx() }
+        val fitsOneRow = tiles.all { t ->
+            listOf(t.value to valueStyle, t.label to labelStyle).all { (text, style) ->
+                measurer.measure(text, style.copy(fontSize = MinTileText), softWrap = false, maxLines = 1).size.width <= sharePx
             }
+        }
+        if (fitsOneRow) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                tiles.forEach { StatTileBox(it, Modifier.weight(1f)) }
+            }
+        } else {
+            val rowWidth = maxWidth
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TileGap), verticalArrangement = Arrangement.spacedBy(TileGap),
+            ) {
+                tiles.forEach { StatTileBox(it, Modifier.widthIn(max = rowWidth)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTileBox(t: StatTile, modifier: Modifier) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(TilePadding)) {
+            OneLine(t.value, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface)
+            OneLine(t.label, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -83,7 +119,7 @@ internal fun StatRow(tiles: List<StatTile>) {
 private fun OneLine(text: String, style: TextStyle, color: Color) {
     Text(
         text, style = style, color = color, maxLines = 1, softWrap = false,
-        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
+        autoSize = TextAutoSize.StepBased(minFontSize = MinTileText, maxFontSize = style.fontSize),
     )
 }
 

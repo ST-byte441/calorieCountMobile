@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,14 +37,15 @@ class StatRowTest {
         return results.first()
     }
 
-    @Test fun valuesStayOnOneLineAtLargeFontScale() {
-        // 328dp: a 360dp phone minus the screen's 16dp padding on each side.
+    private val texts = listOf("13,860", "59,400", "−12.4 lb", "avg/day", "avg/week", "avg/month")
+
+    private fun show(width: Int, fontScale: Float) {
         rule.runOnUiThread {
             rule.activity.setContent {
                 val d = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 2f)) {
+                CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = fontScale)) {
                     MaterialTheme {
-                        Box(Modifier.width(328.dp)) {
+                        Box(Modifier.width(width.dp)) {
                             StatRow(listOf(StatTile("13,860", "avg/day"), StatTile("59,400", "avg/week"), StatTile("−12.4 lb", "avg/month")))
                         }
                     }
@@ -51,10 +53,29 @@ class StatRowTest {
             }
         }
         rule.waitForIdle()
-        for (t in listOf("13,860", "59,400", "−12.4 lb", "avg/month")) {
+    }
+
+    private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    private fun assertNothingCutOff() {
+        for (t in texts) {
             val l = layout(t)
             assertEquals("$t lines", 1, l.lineCount)
             assertFalse("$t overflows", l.hasVisualOverflow)
         }
+    }
+
+    /** 328dp: a 360dp phone minus the screen's 16dp padding on each side. Shrinking is enough, so one row. */
+    @Test fun valuesStayOnOneLineAtLargeFontScale() {
+        show(328, 2f)
+        assertNothingCutOff()
+        assertEquals(top("13,860"), top("−12.4 lb"), 0.5f)
+    }
+
+    /** Too narrow even at the smallest text: the tiles wrap onto another row rather than cutting anything off. */
+    @Test fun tilesWrapWhenShrinkingCannotFit() {
+        show(200, 2f)
+        assertNothingCutOff()
+        assertTrue(top("−12.4 lb") > top("13,860"))
     }
 }
