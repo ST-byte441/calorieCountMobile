@@ -2,6 +2,7 @@ package app.caloriecount.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -59,15 +60,16 @@ class FolderDragTest {
     }
 
     private fun await(text: String) = rule.waitUntilExactlyOneExists(hasText(text), 10_000)
-    private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performClick()
+    /** Presses on the first line, so a food row opens rather than its amount buttons being hit (they sit mid-row when the handle is on the left). */
+    private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performTouchInput { click(Offset(centerX, minOf(centerY, 40f))) }
     private fun bounds(node: SemanticsNodeInteraction): Rect = node.fetchSemanticsNode().boundsInRoot
 
     /** The middle of a row, away from the buttons: where a drop groups. */
-    private fun spot(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.center.y) }
+    private fun spot(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 200f, it.center.y) }
     /** On a food's name line, away from the buttons: where a finger would rest to press or scroll. */
-    private fun nameLine(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.top + 40f) }
+    private fun nameLine(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 200f, it.top + 40f) }
     /** Just inside a row's top edge: where a drop inserts above it. */
-    private fun topEdge(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 80f, it.top + 6f) }
+    private fun topEdge(text: String): Offset = bounds(rule.onNode(hasText(text) and hasClickAction())).let { Offset(it.left + 200f, it.top + 6f) }
     private fun handle(name: String): Offset = bounds(rule.onNodeWithContentDescription("Reorder or group $name")).center
     private fun touch(block: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) = rule.onRoot().performTouchInput(block)
 

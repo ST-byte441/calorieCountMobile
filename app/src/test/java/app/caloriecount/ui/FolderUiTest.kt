@@ -1,6 +1,8 @@
 package app.caloriecount.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -92,7 +95,8 @@ class FolderUiTest {
 
     private fun await(text: String) = rule.waitUntilExactlyOneExists(hasText(text), 10_000)
     private fun awaitGone(text: String) = rule.waitUntilDoesNotExist(hasText(text), 10_000)
-    private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performClick()
+    /** Presses on the first line, so a food row opens rather than its amount buttons being hit (they sit mid-row when the handle is on the left). */
+    private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performTouchInput { click(Offset(centerX, minOf(centerY, 40f))) }
     private fun tapIcon(description: String) = rule.onNodeWithContentDescription(description).performClick()
     private fun field(label: String) = rule.onNode(hasText(label) and hasSetTextAction())
 

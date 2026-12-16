@@ -48,6 +48,8 @@ fun FolderRow(
     onMoveBy: (Int) -> Unit,
     /** Goes on the drag handle; see [dragHandle]. */
     handleModifier: Modifier,
+    /** True for right-handed owners; only the handle moves, the menu stays at the end. */
+    handleOnLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -56,10 +58,11 @@ fun FolderRow(
         shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (handleOnLeft) DragHandle(item.folder.name, handleModifier)
             Row(
                 Modifier.weight(1f).clickable(onClick = onToggle)
                     .semantics { stateDescription = if (open) "Open" else "Closed"; customActions = moveActions(onMoveBy) }
-                    .heightIn(min = 56.dp).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+                    .heightIn(min = 56.dp).padding(start = if (handleOnLeft) 0.dp else 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null, Modifier.rotate(if (open) 0f else -90f))
@@ -87,7 +90,7 @@ fun FolderRow(
                     DropdownMenuItem(text = { Text("Ungroup") }, onClick = { menu = false; onUngroup() })
                 }
             }
-            DragHandle(item.folder.name, handleModifier)
+            if (!handleOnLeft) DragHandle(item.folder.name, handleModifier)
         }
     }
 }
