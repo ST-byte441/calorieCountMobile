@@ -5,6 +5,7 @@ import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.Period
 import app.caloriecount.domain.weighInOrder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -17,6 +18,10 @@ class WeightRepository(db: AppDatabase) {
         dao.observeDay(date).map { it.sortedWith(weighInOrder) }
 
     fun observeBetween(period: Period): Flow<List<WeightLog>> = dao.observeBetween(period.start, period.end)
+
+    /** The first and the latest weigh-in ever, in [weighInOrder]; both null with no weigh-ins. */
+    fun observeFirstAndLast(): Flow<Pair<WeightLog?, WeightLog?>> =
+        combine(dao.observeFirst(), dao.observeLast()) { first, last -> first to last }
 
     suspend fun add(date: LocalDate, minuteOfDay: Int?, weightLb: Double): WeightLog {
         val log = WeightLog(date = date, minuteOfDay = minuteOfDay, weightLb = rounded(weightLb))
