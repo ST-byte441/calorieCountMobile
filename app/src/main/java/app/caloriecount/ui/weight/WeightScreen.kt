@@ -48,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -82,6 +83,13 @@ import java.time.ZoneOffset
 @Composable
 fun WeightScreen(vm: WeightViewModel) {
     val ui by vm.state.collectAsState()
+    // The time of day for the sky above the scale, moved on at the start of each minute.
+    val now by produceState(vm.now()) {
+        while (true) {
+            delay((60_000L - value.second * 1_000L - value.nano / 1_000_000L).coerceAtLeast(1L))
+            value = vm.now()
+        }
+    }
     // One source for "today": the header, the scale tap and the date picker all go by the view model's day.
     val today = ui.today
     val snackbar = remember { SnackbarHostState() }
@@ -170,7 +178,7 @@ fun WeightScreen(vm: WeightViewModel) {
             ) {
                 item {
                     Scale(
-                        ui.shown, flash,
+                        ui.shown, now, flash,
                         // The same "today" as the header: a day shown as today logs with the clock's date and time.
                         onClick = { openSheet(SheetMode.New(ui.date, isToday = ui.isToday)) },
                         modifier = Modifier.padding(top = 8.dp),
