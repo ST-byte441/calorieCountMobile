@@ -62,7 +62,7 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 - **Weight log:** log your weight in pounds, as many times a day as you like, each with its time. A scale shows the
   latest weigh-in, with a sun or moon for the time of day. Add past days without a time, edit a weigh-in, or delete it
   and Undo. You can set an optional goal weight.
-- **Trends:** weekly, monthly and 3-month charts of calories and weight, with totals, averages and days over goal.
+- **Trends:** weekly, monthly and 3-month charts of calories and weight. Under the calories: average per day, plus per week (Month and 3M) and per month (3M), and days over goal, fasted and not logged. Days you forget to log don't lower the averages.
 - **Backups:** export or import your data as a JSON file, or back up weekly to a folder you choose. The five newest
   automatic backups are kept.
 
