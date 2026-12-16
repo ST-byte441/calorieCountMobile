@@ -58,4 +58,20 @@ class SettingsStoreTest {
         ds.edit { it[stringPreferencesKey("cached_release")] = "{broken" }
         assertNull(SettingsStore(ds).settings.first().cachedRelease)
     }
+    @Test
+    fun handednessDefaultsToRightAndRoundTrips() = runTest {
+        val s = store()
+        assertEquals(Handedness.RIGHT, s.settings.first().handedness)
+        s.setHandedness(Handedness.LEFT)
+        assertEquals(Handedness.LEFT, s.settings.first().handedness)
+        s.setHandedness(Handedness.RIGHT)
+        assertEquals(Handedness.RIGHT, s.settings.first().handedness)
+    }
+
+    @Test
+    fun unknownHandednessIsRight() = runTest {
+        val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
+        ds.edit { it[stringPreferencesKey("handedness")] = "UPSIDE_DOWN" }
+        assertEquals(Handedness.RIGHT, SettingsStore(ds).settings.first().handedness)
+    }
 }
