@@ -68,6 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.neverEqualPolicy
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import app.caloriecount.R
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.ui.common.ArrowButton
@@ -162,7 +166,11 @@ fun WeightScreen(vm: WeightViewModel) {
         pillShown = false
     }
 
+    // Where the scale is laid out, so the sky's arc and hills follow it as the list scrolls.
+    var scaleLayout by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
+
     Box(Modifier.fillMaxSize()) {
+        SkyBackdrop(now, scale = { scaleLayout }, modifier = Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
             DateRow(
                 label = if (ui.isToday) "Today, ${formatDayHeader(ui.date, today)}" else formatDayHeader(ui.date, today),
@@ -178,18 +186,12 @@ fun WeightScreen(vm: WeightViewModel) {
             ) {
                 item {
                     Scale(
-                        ui.shown, now, flash,
+                        ui.shown, flash,
                         // The same "today" as the header: a day shown as today logs with the clock's date and time.
                         onClick = { openSheet(SheetMode.New(ui.date, isToday = ui.isToday)) },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                item {
-                    Text(
-                        "Tap the scale to log",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                        modifier = Modifier
+                            .padding(top = 8.dp, bottom = 12.dp)
+                            .onGloballyPositioned { scaleLayout = it },
                     )
                 }
                 items(ui.logs, key = { it.id }) { log ->
@@ -312,16 +314,19 @@ private fun WeighInRow(log: WeightLog, highlighted: Boolean, onEdit: () -> Unit,
         if (highlighted) SavedRowTint else SavedRowTint.copy(alpha = 0f), label = "savedRow",
     )
     SwipeToDismissBox(
-        state, backgroundContent = {}, onDismiss = { onDelete() }, modifier = Modifier.widthIn(max = 480.dp),
+        state, backgroundContent = {}, onDismiss = { onDelete() },
+        modifier = Modifier.widthIn(max = 480.dp).padding(vertical = 3.dp),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .background(glow, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(14.dp))
+                // Mostly opaque, so the sky shows through softly but the text stays easy to read.
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                .background(glow)
                 .clickable(onClickLabel = "Edit", onClick = onEdit)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -11,7 +11,8 @@ class SkyTest {
     @Test fun timeWindowBoundaries() {
         val expected = listOf(
             359 to TimeOfDay.NIGHT, 360 to TimeOfDay.SUNRISE, 539 to TimeOfDay.SUNRISE,
-            540 to TimeOfDay.DAY, 899 to TimeOfDay.DAY, 900 to TimeOfDay.SUNSET,
+            540 to TimeOfDay.MIDDAY, 779 to TimeOfDay.MIDDAY, 780 to TimeOfDay.AFTERNOON,
+            899 to TimeOfDay.AFTERNOON, 900 to TimeOfDay.SUNSET,
             1079 to TimeOfDay.SUNSET, 1080 to TimeOfDay.NIGHT, 0 to TimeOfDay.NIGHT,
             1439 to TimeOfDay.NIGHT,
         )

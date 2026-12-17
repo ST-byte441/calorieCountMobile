@@ -8,11 +8,13 @@ import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.cos
 
-enum class TimeOfDay { SUNRISE, DAY, SUNSET, NIGHT }
+/** Sunrise 6–9 am, midday 9 am–1 pm, afternoon 1–3 pm, sunset 3–6 pm, night 6 pm–6 am. */
+enum class TimeOfDay { SUNRISE, MIDDAY, AFTERNOON, SUNSET, NIGHT }
 
 fun timeOfDay(minuteOfDay: Int): TimeOfDay = when (minuteOfDay) {
     in 360..539 -> TimeOfDay.SUNRISE
-    in 540..899 -> TimeOfDay.DAY
+    in 540..779 -> TimeOfDay.MIDDAY
+    in 780..899 -> TimeOfDay.AFTERNOON
     in 900..1079 -> TimeOfDay.SUNSET
     else -> TimeOfDay.NIGHT
 }

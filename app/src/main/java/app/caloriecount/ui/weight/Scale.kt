@@ -1,23 +1,24 @@
 package app.caloriecount.ui.weight
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,17 +37,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.data.db.WeightLog
-import app.caloriecount.domain.arcFraction
-import app.caloriecount.domain.isSunUp
-import app.caloriecount.domain.moonPhase
-import app.caloriecount.domain.timeOfDay
 import app.caloriecount.ui.format.formatWeight
-import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private val Platform = Color(0xFFE8DEF8)
 private val PlatformEdge = Color(0xFFB9A8D8)
@@ -54,40 +46,24 @@ private val FootPad = Color(0xFFD6C8EF)
 private val LcdBackground = Color(0xFF21182E)
 private val LcdDigits = Color(0xFFB6F5C2)
 
-// The drawing follows the approved mockup, on a 240×206 grid. The arc is half an ellipse centred above the platform,
-// a little wider than it and low: half-width 96, height 30.
-private const val GRID_W = 240f
-private const val GRID_H = 206f
-private const val ARC_CX = 120f
-private const val ARC_BASE_Y = 44f
-private const val ARC_HALF_WIDTH = 96f
-private const val ARC_HEIGHT = 30f
-private const val SUN_R = 5f
-private const val MOON_R = 7f
+// The scale is drawn on a grid 280 wide and 252 high, with its caption underneath. The sky behind it (SkyBackdrop) uses
+// the same grid, so the arc sits above the platform and the hills behind it wherever the scale is on screen.
+internal const val GRID_W = 280f
+internal const val GRID_H = 252f
+private const val PLATFORM_X = 60f
+private const val PLATFORM_Y = 92f
 
 /**
- * A digital bathroom scale showing [shown]'s weight, with a small sun or moon above it for the time of day [now],
- * the moon in its real phase. `null` blanks the display. [flash] tints the display "saved" green.
+ * A digital bathroom scale showing [shown]'s weight, with "Tap the scale to log" underneath. `null` blanks the display.
+ * [flash] tints the display "saved" green. The sky and the sun or moon behind it are drawn by [SkyBackdrop].
  */
 @Composable
-fun Scale(shown: WeightLog?, now: LocalDateTime, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val target = shown?.weightLb?.toFloat()
     // Keep the last weight so a blank day doesn't make the next weight count up from zero.
     val held = remember { floatArrayOf(target ?: 0f) }
     if (target != null) held[0] = target
     val animatedWeight by animateFloatAsState(held[0], label = "weight")
-
-    val minute = now.hour * 60 + now.minute
-    val sunUp = isSunUp(minute)
-    val targetFraction = arcFraction(minute)
-    // A new Animatable when the body switches between sun and moon, so it appears in place instead of sliding back.
-    val fraction = remember(sunUp) { Animatable(targetFraction) }
-    LaunchedEffect(fraction, targetFraction) { fraction.animateTo(targetFraction) }
-    val sunColor by animateColorAsState(sunColor(timeOfDay(minute)), label = "sunColor")
-    val date = now.toLocalDate()
-    val phase = remember(date, minute) {
-        if (!sunUp) moonPhase(date, minute, ZoneId.systemDefault()) else null
-    }
     val lcd by animateColorAsState(if (flash) SavedGreen else LcdBackground, label = "lcd")
     val digits by animateColorAsState(if (flash) Color.White else LcdDigits, label = "digits")
 
@@ -99,64 +75,67 @@ fun Scale(shown: WeightLog?, now: LocalDateTime, flash: Boolean, onClick: () -> 
         else -> String.format(Locale.US, "%.1f", animatedWeight)
     }
 
-    BoxWithConstraints(modifier.width(240.dp).aspectRatio(GRID_W / GRID_H)) {
-        val unit = maxWidth / GRID_W
-        Canvas(Modifier.fillMaxSize()) {
-            val u = size.width / GRID_W
-            val angle = fraction.value * PI
-            val center = Offset(
-                (ARC_CX - ARC_HALF_WIDTH * cos(angle).toFloat()) * u,
-                (ARC_BASE_Y - ARC_HEIGHT * sin(angle).toFloat()) * u,
-            )
-            if (sunUp) drawSun(center, SUN_R * u, sunColor) else phase?.let { drawMoon(center, MOON_R * u, it) }
-            drawRoundRect(Platform, Offset(40f * u, 52f * u), Size(160f * u, 150f * u), CornerRadius(28f * u))
-            drawRoundRect(
-                PlatformEdge, Offset(40f * u, 52f * u), Size(160f * u, 150f * u), CornerRadius(28f * u),
-                style = Stroke(2f * u),
-            )
-            drawRoundRect(lcd, Offset(70f * u, 70f * u), Size(100f * u, 40f * u), CornerRadius(9f * u))
-            for (x in listOf(66f, 134f)) {
-                drawRoundRect(FootPad, Offset(x * u, 124f * u), Size(40f * u, 66f * u), CornerRadius(19f * u))
+    Column(modifier.widthIn(max = 320.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(GRID_W / GRID_H)) {
+            val unit = maxWidth / GRID_W
+            Canvas(Modifier.fillMaxSize()) {
+                val u = size.width / GRID_W
+                val origin = Offset(PLATFORM_X * u, PLATFORM_Y * u)
+                drawRoundRect(Platform, origin, Size(160f * u, 150f * u), CornerRadius(28f * u))
+                drawRoundRect(
+                    PlatformEdge, origin, Size(160f * u, 150f * u), CornerRadius(28f * u),
+                    style = Stroke(2f * u),
+                )
+                drawRoundRect(lcd, origin + Offset(30f * u, 18f * u), Size(100f * u, 40f * u), CornerRadius(9f * u))
+                for (x in listOf(26f, 94f)) {
+                    drawRoundRect(FootPad, origin + Offset(x * u, 72f * u), Size(40f * u, 66f * u), CornerRadius(19f * u))
+                }
             }
-        }
-        // The platform is the button, so its ripple follows the platform's shape and the sky stays inert.
-        Box(
-            Modifier
-                .offset(unit * 40, unit * 52)
-                .size(unit * 160, unit * 150)
-                .clip(RoundedCornerShape(unit * 28))
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = description },
-        ) {
+            // The platform is the button, so its ripple follows the platform's shape and the sky stays inert.
             Box(
-                Modifier.offset(unit * 30, unit * 18).size(unit * 100, unit * 40),
-                contentAlignment = Alignment.Center,
+                Modifier
+                    .offset(unit * PLATFORM_X, unit * PLATFORM_Y)
+                    .size(unit * 160, unit * 150)
+                    .clip(RoundedCornerShape(unit * 28))
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = description },
             ) {
-                if (shown != null) {
-                    // Sized to the drawing, not the font scale, so the number always fits the display.
-                    val density = LocalDensity.current
-                    Row {
-                        Text(
-                            number,
-                            Modifier.alignByBaseline(),
-                            color = digits,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = with(density) { (unit * 20).toSp() },
-                            maxLines = 1,
-                        )
-                        Text(
-                            "lb",
-                            Modifier.alignByBaseline().padding(start = unit * 3),
-                            color = digits,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = with(density) { (unit * 11).toSp() },
-                            maxLines = 1,
-                        )
+                Box(
+                    Modifier.offset(unit * 30, unit * 18).size(unit * 100, unit * 40),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (shown != null) {
+                        // Sized to the drawing, not the font scale, so the number always fits the display.
+                        val density = LocalDensity.current
+                        Row {
+                            Text(
+                                number,
+                                Modifier.alignByBaseline(),
+                                color = digits,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = with(density) { (unit * 20).toSp() },
+                                maxLines = 1,
+                            )
+                            Text(
+                                "lb",
+                                Modifier.alignByBaseline().padding(start = unit * 3),
+                                color = digits,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = with(density) { (unit * 11).toSp() },
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
         }
+        Text(
+            "Tap the scale to log",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
+        )
     }
 }
