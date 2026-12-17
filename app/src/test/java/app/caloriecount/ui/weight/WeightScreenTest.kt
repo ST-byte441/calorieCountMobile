@@ -18,6 +18,10 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -34,12 +38,14 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.LocalClock
 import app.caloriecount.domain.Today
+import app.caloriecount.domain.TimeOfDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +55,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.abs
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -287,5 +294,16 @@ class WeightScreenTest {
         tap("Save changes")
         awaitGone(hasText("Edit weigh-in"))
         assertEquals(emptyList<WeightLog>(), logs())
+    }
+
+    @Test fun skyFillsTheWholeTab() {
+        // 6:58 am is sunrise: the corners of the tab are sky, not the plain page background.
+        show()
+        val px = rule.onRoot().captureToImage().toPixelMap()
+        val sky = skyPalette(TimeOfDay.SUNRISE)
+        fun near(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.03f
+        assertTrue("top-left corner ${px[4, 4]}", near(px[4, 4], sky.top))
+        // The nearest hill fades into the sky's bottom colour, all the way down.
+        assertTrue("bottom-left corner ${px[4, px.height - 4]}", near(px[4, px.height - 4], sky.bottom))
     }
 }

@@ -8,6 +8,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
@@ -18,9 +22,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.caloriecount.MainActivity
 import app.caloriecount.data.db.WeightLog
+import app.caloriecount.domain.TimeOfDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,7 +55,7 @@ class ScaleTest {
 
     @Test fun showsWeightAndDescription() {
         var clicks = 0
-        show { Scale(WeightLog(1, day, 1290, 183.6), noon, flash = false, onClick = { clicks++ }) }
+        show { Scale(WeightLog(1, day, 1290, 183.6), flash = false, onClick = { clicks++ }) }
         rule.onNodeWithContentDescription("Scale, 183.6 lb. Tap to log")
             .assertIsDisplayed()
             .assertHasClickAction()
@@ -60,7 +66,7 @@ class ScaleTest {
     }
 
     @Test fun emptyDayHasNoWeight() {
-        show { Scale(null, noon, flash = false, onClick = {}) }
+        show { Scale(null, flash = false, onClick = {}) }
         rule.onNodeWithContentDescription("Scale, no weigh-in. Tap to log").assertIsDisplayed()
         assertTrue(rule.onAllNodesWithText("lb", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
@@ -77,37 +83,63 @@ class ScaleTest {
         logs.forEach { (_, description) -> rule.onNodeWithContentDescription(description).assertIsDisplayed() }
     }
 
+    /** The sky alone, 280dp wide so the scale's grid (placed at the top by default) spans it exactly. */
+    private fun capture(now: LocalDateTime): PixelMap {
+        show { SkyBackdrop(now, scale = { null }, modifier = Modifier.size(280.dp, 300.dp).testTag("sky")) }
+        return rule.onNodeWithTag("sky").captureToImage().toPixelMap()
+    }
+
+    private fun near(a: Color, b: Color) =
+        abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.08f
+
     /**
-     * Where the sun or moon is drawn, as a fraction of the scale's width, or null when the sky is empty. It looks
-     * for pixels that differ from the background in the band above the platform.
+     * Where the sun or moon is drawn, as a fraction of the width, or null when the sky has none. It looks for sun and
+     * moon colours in the band above the hills.
      */
-    private fun skyBodyX(shown: WeightLog?, now: LocalDateTime): Float? {
-        show { Scale(shown, now, flash = false, onClick = {}, modifier = Modifier.testTag("scale")) }
-        val px = rule.onNodeWithTag("scale").captureToImage().toPixelMap()
-        val bg = px[0, 0]
-        val skyBottom = px.height * 48 / 206
+    private fun skyBodyX(now: LocalDateTime): Float? {
+        val px = capture(now)
+        val bodyColors = listOf(DaySun, SunriseSun, SunsetSun, MoonDark, MoonLit, MoonOutline)
+        val skyBottom = px.width * 66 / 280
         var sum = 0f
         var n = 0
         for (y in 0 until skyBottom) for (x in 0 until px.width) {
             val c = px[x, y]
-            if (abs(c.red - bg.red) + abs(c.green - bg.green) + abs(c.blue - bg.blue) > 0.3f) { sum += x; n++ }
+            if (bodyColors.any { near(c, it) }) { sum += x; n++ }
         }
         return if (n == 0) null else sum / n / px.width
     }
 
-    @Test fun skyFollowsTheClockNotTheWeighIn() {
-        // Weighed in at 7 am (sun far left), but it's noon now: the sun is at the top of the arc, in the middle.
-        val x = skyBodyX(WeightLog(1, day, 420, 182.0), noon)!!
+    /** The sky colour at the top, three quarters of the way across. */
+    private fun skyTop(now: LocalDateTime): Color {
+        val px = capture(now)
+        return px[px.width * 3 / 4, px.width * 2 / 280]
+    }
+
+    @Test fun sunAtNoonIsAtTheTopOfTheArc() {
+        val x = skyBodyX(noon)!!
         assertTrue("sun at $x", abs(x - 0.5f) < 0.05f)
     }
 
-    @Test fun untimedWeighInStillHasASky() {
-        // 7 pm: the moon is near the left end of the arc.
-        val x = skyBodyX(WeightLog(1, day, null, 182.0), day.atTime(19, 0))!!
+    @Test fun moonAt7pmIsNearTheLeftEnd() {
+        val x = skyBodyX(day.atTime(19, 0))!!
         assertTrue("moon at $x", x < 0.2f)
     }
 
-    @Test fun dayWithNoWeighInStillHasASky() {
-        assertTrue(skyBodyX(null, noon) != null)
+    @Test fun skyColourFollowsTheTimeOfDay() {
+        val hours = mapOf(
+            TimeOfDay.SUNRISE to 7, TimeOfDay.MIDDAY to 11, TimeOfDay.AFTERNOON to 14,
+            TimeOfDay.SUNSET to 17, TimeOfDay.NIGHT to 23,
+        )
+        for ((window, hour) in hours) {
+            val c = skyTop(day.atTime(hour, 0))
+            assertTrue("$window sky $c", near(c, skyPalette(window).top))
+        }
+        val tops = TimeOfDay.entries.map { skyPalette(it).top }
+        for (i in tops.indices) for (j in i + 1 until tops.size) assertTrue("skies $i and $j", !near(tops[i], tops[j]))
+    }
+
+    @Test fun captionIsInsideTheCard() {
+        show { Scale(null, flash = false, onClick = {}) }
+        rule.onNodeWithText("Tap the scale to log").assertIsDisplayed()
     }
 }
