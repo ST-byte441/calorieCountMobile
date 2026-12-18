@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -101,7 +102,8 @@ fun AppNav() {
             )
         },
     ) { padding ->
-        NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding)) {
+        // Consumed, so a screen with a Scaffold of its own doesn't leave room for the system bars again.
+        NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             composable(TODAY) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
                 DayDestination(container.today.date(), onFixBackup = ::openSettings)

@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** What see-through panels are made of. The fill runs from [edge] at the top left, through [clear], to [corner]. */
@@ -37,10 +40,12 @@ data class Glass(
 
 /**
  * A card, tile or bar: [plain] in most themes, and glass where the theme has it. [tint] colors the glass and [patch] adds
- * a soft patch at its right; both do nothing in other themes. Clips what's inside to [shape].
+ * a soft patch at its right; [shadowReach] is how far below its shadow ends. They do nothing in other themes. Clips what's inside to [shape].
  */
 @Composable
-fun Modifier.panel(shape: Shape, plain: Fill, tint: Color = Color.Unspecified, patch: Color = Color.Unspecified): Modifier {
+fun Modifier.panel(
+    shape: Shape, plain: Fill, tint: Color = Color.Unspecified, patch: Color = Color.Unspecified, shadowReach: Dp = 12.dp,
+): Modifier {
     val glass = LocalAppStyle.current.glass ?: return background(plain.brush, shape).clip(shape)
     return drawWithCache {
         val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
@@ -51,7 +56,7 @@ fun Modifier.panel(shape: Shape, plain: Fill, tint: Color = Color.Unspecified, p
         )
         val patchCenter = Offset(size.width * 0.78f, size.height * 0.42f)
         onDrawBehind {
-            softShadow(path, glass.shadow)
+            softShadow(path, glass.shadow, shadowReach)
             clipPath(path) {
                 if (patch.isSpecified) {
                     drawCircle(Brush.radialGradient(listOf(patch, patch.copy(alpha = 0f)), patchCenter, size.width * 0.4f), size.width * 0.4f, patchCenter)
@@ -78,7 +83,7 @@ fun Modifier.gloss(shape: Shape): Modifier {
         val shade = Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0x40462896))
         val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.5f), 0.3f to Color.Transparent)
         onDrawWithContent {
-            softShadow(path, glass.shadow.copy(alpha = glass.shadow.alpha * 1.8f))
+            softShadow(path, glass.shadow.copy(alpha = glass.shadow.alpha * 1.8f), 12.dp)
             drawContent()
             clipPath(path) {
                 drawRect(shade)
@@ -95,8 +100,14 @@ private const val SHADOW_STEPS = 10
  * A soft shadow a little below [path], and only outside it: what's drawn on top is see-through. Built from wider and
  * wider strokes, because blurs need a newer Android than the oldest this app runs on.
  */
-private fun DrawScope.softShadow(path: Path, color: Color) = clipPath(path, ClipOp.Difference) {
-    translate(top = 5.dp.toPx()) {
-        for (i in 1..SHADOW_STEPS) drawPath(path, color.copy(alpha = color.alpha / SHADOW_STEPS), style = Stroke(i * 1.5.dp.toPx()))
+private fun DrawScope.softShadow(path: Path, color: Color, reach: Dp) = clipPath(path, ClipOp.Difference) {
+    translate(top = reach.toPx() * 0.4f) {
+        for (i in 1..SHADOW_STEPS) drawPath(path, color.copy(alpha = color.alpha / SHADOW_STEPS), style = Stroke(2 * 0.6f * reach.toPx() * i / SHADOW_STEPS))
     }
+}
+
+/** Fades everything drawn. An ordinary alpha draws it in a box of its own size first, which cuts shadows off square. */
+fun Modifier.fade(alpha: Float): Modifier = if (alpha == 1f) this else graphicsLayer {
+    this.alpha = alpha
+    compositingStrategy = CompositingStrategy.ModulateAlpha
 }

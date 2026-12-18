@@ -10,12 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.fade
 import app.caloriecount.ui.theme.panel
 
 /** Steps through days, months or periods. [description] is what screen readers say. */
@@ -30,11 +29,8 @@ fun ArrowButton(
     val style = LocalAppStyle.current
     val glass = style.glass != null
     val fill = if (glass) Color.Transparent else style.arrowButton
-    val look = if (glass) {
-        // Fades each part drawn. An ordinary alpha layer would cut the shadow off square.
-        Modifier.graphicsLayer { alpha = if (enabled) 1f else 0.6f; compositingStrategy = CompositingStrategy.ModulateAlpha }
-            .panel(CircleShape, Fill(fill))
-    } else Modifier
+    // The bar with the date on Today ends 8.dp below these.
+    val look = if (glass) Modifier.fade(if (enabled) 1f else 0.6f).panel(CircleShape, Fill(fill), shadowReach = 8.dp) else Modifier
     FilledTonalIconButton(
         onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp).then(look),
         colors = IconButtonDefaults.filledTonalIconButtonColors(

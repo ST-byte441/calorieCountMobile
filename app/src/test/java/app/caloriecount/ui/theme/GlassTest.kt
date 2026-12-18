@@ -88,6 +88,36 @@ class GlassTest {
         assertTrue("there is a shadow below it", p[dp(140).toInt(), dp(246).toInt()].luminance() < bare - 0.01f)
     }
 
+    /** An ordinary fade draws the row in a box of its own size, which cuts its shadow off in a straight line. */
+    @Test fun fadedRowKeepsItsShadow() {
+        show()
+        val empty = pixels() // the bare background
+        show("Salad", "Egg")
+        val egg = row("Egg")
+        val cardRight = rule.onRoot().fetchSemanticsNode().boundsInRoot.right - dp(20)
+        val x = (cardRight + dp(2)).toInt()
+        val y = (egg.center.y).toInt()
+        val from = rule.onNodeWithContentDescription("Reorder or group Egg").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(from); repeat(5) { moveBy(Offset(0f, -dp(30))) } }
+        rule.waitForIdle()
+        val p = pixels()
+        val bare = empty[x, y].luminance()
+        assertTrue("shadow ${p[x, y].luminance()} beside the faded card, bare $bare", p[x, y].luminance() < bare - 0.004f)
+        rule.onRoot().performTouchInput { cancel() }
+    }
+
+    /** The bar with the date ends 8.dp below its arrows. */
+    @Test fun arrowShadowFitsItsBar() {
+        show("Coffee")
+        val arrow = rule.onNodeWithContentDescription("Previous day").fetchSemanticsNode().boundsInRoot
+        val p = pixels()
+        val x = arrow.center.x.toInt()
+        val edge = (arrow.bottom + dp(8)).toInt()
+        val step = kotlin.math.abs(p[x, edge - 1].luminance() - p[x, edge + 1].luminance())
+        assertTrue("a step of $step where the bar ends", step < 0.03f)
+        assertTrue("there is a shadow", p[x, (arrow.bottom + dp(2)).toInt()].luminance() < p[x, edge + 4].luminance() - 0.01f)
+    }
+
     @Test fun draggedCardIsSolid() {
         show("Salad", "Egg")
         val from = rule.onNodeWithContentDescription("Reorder or group Egg").fetchSemanticsNode().boundsInRoot.center
