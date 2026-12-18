@@ -181,7 +181,11 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
 
     @Test fun trends() {
         val days = container.days
+        val weights = container.weights
         runBlocking(Dispatchers.IO) {
+            weights.add(today.minusDays(3), null, 184.0)
+            weights.add(today.minusDays(1), null, 183.2)
+            weights.add(today, null, 182.4)
             for (i in 0L..3L) days.addEntries(today.minusDays(i), listOf(NewEntry("Salad", 1400 + 300 * i.toInt())), EntrySource.MANUAL)
         }
         tap("Trends")

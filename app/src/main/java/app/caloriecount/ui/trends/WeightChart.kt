@@ -16,6 +16,7 @@ import app.caloriecount.domain.Period
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
+import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
@@ -53,6 +54,11 @@ fun WeightChart(
         }
         return
     }
+    ThemedChart { WeightLine(weights, goalWeightLb, period, modifier) }
+}
+
+@Composable
+private fun WeightLine(weights: List<WeightLog>, goalWeightLb: Double?, period: Period, modifier: Modifier) {
     val xs = weights.map { ChronoUnit.DAYS.between(period.start, it.date).toDouble() }
     val ys = weights.map { it.weightLb }
     val all = if (goalWeightLb != null) ys + goalWeightLb else ys
@@ -67,6 +73,7 @@ fun WeightChart(
         }
     }
 
+    val axisLabel = rememberAxisLabelComponent(style = chartTextStyle())
     val colors = MaterialTheme.colorScheme
     val layer = rememberLineCartesianLayer(
         lineProvider = LineCartesianLayer.LineProvider.series(
@@ -84,8 +91,9 @@ fun WeightChart(
     }
     val chart = rememberCartesianChart(
         layer,
-        startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
+        startAxis = VerticalAxis.rememberStart(label = axisLabel, valueFormatter = CartesianValueFormatter.decimal(0)),
         bottomAxis = HorizontalAxis.rememberBottom(
+            label = axisLabel,
             valueFormatter = CartesianValueFormatter { context, x, _ ->
                 val start = context.model.extraStore.getOrNull(drawnStartKey) ?: period.start
                 dateFmt.format(start.plusDays(x.toLong()))

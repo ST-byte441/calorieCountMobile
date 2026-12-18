@@ -11,11 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
+import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
@@ -61,6 +61,11 @@ private val goalInRange = object : CartesianLayerRangeProvider {
 @Composable
 fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     if (bars.isEmpty()) return
+    ThemedChart { Bars(bars, onDayClick, modifier) }
+}
+
+@Composable
+private fun Bars(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifier: Modifier) {
     val maxY = maxOf(bars.maxOf { maxOf(it.calories, it.goal) }, 1).toDouble()
     // Marker heights are half-integers: logged calories are whole numbers, so a logged bar can never
     // equal fastMark, and only FAST bars get the "F" label. (Vico's data-label formatter sees the y value only.)
@@ -80,6 +85,7 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         }
     }
 
+    val axisLabel = rememberAxisLabelComponent(style = chartTextStyle())
     val colors = MaterialTheme.colorScheme
     val columnLayer = rememberColumnCartesianLayer(
         columnProvider = ColumnCartesianLayer.ColumnProvider.series(
@@ -89,7 +95,7 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
             rememberLineComponent(fill = Fill(colors.onSurfaceVariant.copy(alpha = 0.45f)), thickness = 12.dp),
         ),
         mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
-        dataLabel = rememberTextComponent(style = TextStyle(color = colors.tertiary)),
+        dataLabel = rememberTextComponent(style = chartTextStyle().copy(color = colors.tertiary)),
         dataLabelValueFormatter = CartesianValueFormatter { context, value, _ ->
             if (value == context.model.extraStore.getOrNull(drawnBarsKey)?.fastMark) "F" else ""
         },
@@ -127,8 +133,9 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
 
     val chart = rememberCartesianChart(
         columnLayer,
-        startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
+        startAxis = VerticalAxis.rememberStart(label = axisLabel, valueFormatter = CartesianValueFormatter.decimal(0)),
         bottomAxis = HorizontalAxis.rememberBottom(
+            label = axisLabel,
             valueFormatter = labelFormatter,
             itemPlacer = HorizontalAxis.ItemPlacer.aligned(
                 spacing = { extras ->

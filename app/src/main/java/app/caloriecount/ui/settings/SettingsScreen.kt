@@ -19,10 +19,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.caloriecount.ui.theme.LocalAppStyle
 import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.settings.Handedness
 import androidx.compose.ui.semantics.Role
@@ -242,6 +244,12 @@ private fun GoalField(
             isError = error != null, supportingText = error?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             modifier = Modifier.fillMaxWidth(),
+            colors = LocalAppStyle.current.glass.let { glass ->
+                if (glass == null) OutlinedTextFieldDefaults.colors()
+                else OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = glass.corner, unfocusedContainerColor = glass.corner, errorContainerColor = glass.corner,
+                )
+            },
         )
         Button(
             onClick = onSave,

@@ -65,6 +65,10 @@ fun Modifier.panel(shape: Shape, plain: Fill, tint: Color = Color.Unspecified, p
     }.clip(shape)
 }
 
+/** A [panel] only where the theme has glass, for things that have no card in other themes. */
+@Composable
+fun Modifier.glassPanel(shape: Shape): Modifier = if (LocalAppStyle.current.glass == null) this else panel(shape, Fill(Color.Transparent))
+
 /** The shine on a glass theme's main button, over its own fill: a light top edge, a darker bottom and a shadow. */
 @Composable
 fun Modifier.gloss(shape: Shape): Modifier {

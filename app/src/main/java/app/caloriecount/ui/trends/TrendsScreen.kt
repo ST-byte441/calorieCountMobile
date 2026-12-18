@@ -1,7 +1,8 @@
 package app.caloriecount.ui.trends
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.ui.theme.Fill
+import app.caloriecount.ui.theme.glassPanel
+import app.caloriecount.ui.theme.panel
 import app.caloriecount.R
 import app.caloriecount.domain.TrendRange
 import app.caloriecount.ui.common.ArrowButton
@@ -41,13 +45,18 @@ fun TrendsScreen(vm: TrendsViewModel, onOpenDay: (LocalDate) -> Unit) {
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            ranges.forEachIndexed { i, (r, label) ->
-                SegmentedButton(
-                    selected = s.range == r,
-                    onClick = { vm.setRange(r) },
-                    shape = SegmentedButtonDefaults.itemShape(i, ranges.size),
-                ) { Text(label) }
+        Box {
+            // The buttons are 40.dp tall inside the 48.dp they need for touch.
+            Box(Modifier.matchParentSize().padding(vertical = 4.dp).glassPanel(CircleShape))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ranges.forEachIndexed { i, (r, label) ->
+                    SegmentedButton(
+                        selected = s.range == r,
+                        onClick = { vm.setRange(r) },
+                        shape = SegmentedButtonDefaults.itemShape(i, ranges.size),
+                        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Color.Transparent),
+                    ) { Text(label) }
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -107,7 +116,7 @@ internal fun StatRow(tiles: List<StatTile>) {
 
 @Composable
 private fun StatTileBox(t: StatTile, modifier: Modifier) {
-    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Box(modifier.panel(MaterialTheme.shapes.medium, Fill(MaterialTheme.colorScheme.surfaceContainerHigh))) {
         Column(Modifier.padding(TilePadding)) {
             OneLine(t.value, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface)
             OneLine(t.label, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)

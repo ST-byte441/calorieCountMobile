@@ -77,9 +77,12 @@ class GoalLineTest {
     /** A goal above every bar still fits in the chart, and each day keeps the goal it had. */
     @Test fun changedGoalStepsBetweenDays() {
         val bitmap = draw("goal-changed", List(3) { 1800 } + List(4) { 2400 })
-        val rows = bitmap.rowsOf(goalColor, 60)
-        val upper = rows.entries.first().value
+        // The axis labels below the bars have the same color.
+        val lastBarRow = bitmap.rowsOf(barColor, 1).keys.last()
+        val rows = bitmap.rowsOf(goalColor, 60).filterKeys { it < lastBarRow }
         val lower = rows.entries.last().value
+        // A label can sit on the same row as the goal, left of where the chart starts.
+        val upper = rows.entries.first().value.filter { it >= lower.first() }
         assertTrue("the later goal reaches the right edge", upper.last() >= bitmap.width - 12)
         assertTrue("the earlier goal stops where the later one starts", lower.last() <= upper.first() + 12)
         assertTrue("with no gap between them", upper.first() - lower.last() <= 20)

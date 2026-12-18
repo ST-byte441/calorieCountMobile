@@ -35,6 +35,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
+// The same in every theme: they belong to the sun, the moon and the saved message, not to the app's look.
 internal val SunriseHorizon = Color(0xFFF2A0B5)
 internal val SunsetHorizon = Color(0xFF7A5EA8)
 internal val MoonDark = Color(0xFF3D3650)
