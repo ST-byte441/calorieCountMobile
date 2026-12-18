@@ -240,6 +240,16 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
         saveWindowWith("New weigh-in", "weigh-in-sheet")
     }
 
+    @Test fun undoMessage() {
+        seed(folders = false)
+        when (choice.theme(phoneIsDark = false).style.rowAction) {
+            RowAction.TRASH -> rule.onNodeWithContentDescription("Delete Fried egg").performClick()
+            RowAction.MENU -> { rule.onNodeWithContentDescription("Options for Fried egg").performClick(); tap("Delete") }
+        }
+        await("Undo")
+        save("undo-message")
+    }
+
     @Test fun draggingOverAFood() {
         seed(folders = false)
         fun center(name: String) = rule.onNodeWithContentDescription("Reorder or group $name").fetchSemanticsNode().boundsInRoot.center
