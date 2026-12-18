@@ -2,7 +2,6 @@ package app.caloriecount.ui.day
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -13,7 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -312,7 +316,19 @@ private fun Modifier.dropHighlight(drag: FoodDragState, foodKey: Long?, folderId
         is DropAction.MoveInto -> action.folderId == folderId
         else -> false
     }
-    return if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else this
+    if (!on) return this
+    val color = MaterialTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        // Outside the row at the sides, where its calories run to the edge. A folder has a gap above it to leave out.
+        val stroke = 2.dp.toPx()
+        val out = 6.dp.toPx()
+        val top = if (foodKey == null) 5.dp.toPx() else 0f
+        drawRoundRect(
+            color, topLeft = Offset(-out, top + stroke / 2), size = Size(size.width + 2 * out, size.height - top - stroke),
+            cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(stroke),
+        )
+    }
 }
 
 /** Row keys of the day's list. */

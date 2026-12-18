@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -76,8 +75,8 @@ fun FoodRow(
                         Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AmountControl(entry, onChangeAmount)
-                        Spacer(Modifier.weight(1f))
+                        // Takes what the trash icon leaves, so a long amount never squeezes the icon.
+                        Box(Modifier.weight(1f)) { AmountControl(entry, onChangeAmount) }
                         when (LocalAppStyle.current.rowAction) {
                             RowAction.TRASH -> IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                                 // At the end of its touch area, so it lines up with the calories above.

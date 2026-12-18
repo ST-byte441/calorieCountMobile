@@ -1,13 +1,17 @@
 package app.caloriecount.ui.day
 
 import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -125,7 +129,7 @@ class DayLookTest {
 
     private fun assertNotCutOff(text: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        val getLayout = rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!
+        val getLayout = rule.onNode(hasText(text), useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!
         assertTrue(getLayout(layouts))
         // Not hasVisualOverflow: it compares against the width offered, so it's true for any text that fits with room to spare.
         val l = layouts.single()
@@ -252,5 +256,61 @@ class DayLookTest {
             .single { it.center.y in ribeye.top..ribeye.bottom }
         assertTrue("the handle is right of the calories", handle.left >= calories.right)
         assertTrue("the handle is on the screen", handle.right <= bounds(rule.onRoot()).right)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h1200dp-xhdpi", fontScale = 1.3f)
+    fun buttonsKeepTheirSizeWithLongAmounts() {
+        val c = container
+        val amounts = mapOf("Rice" to 250.0, "Soup" to 1000.0, "Milk" to 1234.5)
+        runBlocking(Dispatchers.IO) {
+            val tag = c.tags.observeAll().first().first()
+            val rows = c.days.addEntries(today, amounts.map { (name, n) -> NewEntry(name, Serving(1, 1.0, n), tag.id) }, EntrySource.MANUAL)
+            c.folders.create("Dinner", rows.map { it.id })
+        }
+        await("Dinner")
+        tap("Dinner")
+        await("Rice")
+        for (name in amounts.keys) for (d in listOf("One less $name", "One more $name", "Delete $name")) {
+            rule.onNodeWithContentDescription(d).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        }
+        assertNotCutOff("1234.5")
+    }
+
+    /** Inside the row, the outline would cover the calories. */
+    @Test fun dropOutlineIsOutsideTheRow() {
+        log("Salad")
+        log("Egg")
+        val from = bounds(rule.onNodeWithContentDescription("Reorder or group Egg")).center
+        val target = row("Salad")
+        rule.onRoot().performTouchInput {
+            down(from)
+            repeat(5) { moveBy((Offset(from.x, target.center.y) - currentPosition()!!) / (5f - it)) }
+        }
+        rule.waitForIdle()
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        // Below the shadow of the card that follows the finger, above the rounded corner.
+        val y = (target.bottom - with(rule.density) { 20.dp.toPx() }).toInt()
+        val accent = CompactModern.colors.primary
+        val right = target.right.toInt()
+        assertTrue("outline right of the row", (right until right + 20).any { pixels[it, y] == accent })
+        assertFalse("outline inside the row", (right - 6 until right).any { pixels[it, y] == accent })
+        rule.onRoot().performTouchInput { cancel() }
+    }
+
+    /** A disabled arrow that is darker than an enabled one looks like the one to tap. */
+    @Test fun disabledArrowIsFainterThanAnEnabledOne() {
+        await("Nothing logged yet")
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        fun fill(description: String) = bounds(rule.onNodeWithContentDescription(description))
+            .let { pixels[it.center.x.toInt(), it.top.toInt() + 8] }.luminance()
+        assertTrue(fill("Next day") > fill("Previous day"))
+    }
+
+    @Test fun outlinedButtonsDontLookDisabled() {
+        tap("Settings")
+        val button = bounds(rule.onNode(hasText("Add API key") and hasClickAction()))
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        val outline = CompactModern.colors.outline
+        assertTrue((0..12).any { pixels[button.center.x.toInt(), button.top.toInt() + it] == outline })
     }
 }

@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.update.UpdateState
 
 /** The "App updates" part of Settings. */
@@ -42,6 +42,6 @@ fun UpdateSection(
             UpdateState.Idle, UpdateState.UpToDate, is UpdateState.Available, is UpdateState.Failed -> true
             else -> false
         }
-        OutlinedButton(onClick = onCheckNow, enabled = canCheck) { Text("Check now") }
+        AccentOutlinedButton("Check now", onClick = onCheckNow, enabled = canCheck)
     }
 }

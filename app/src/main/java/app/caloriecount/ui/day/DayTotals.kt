@@ -1,6 +1,5 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,11 +7,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.domain.DayState
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.theme.LocalAppStyle
@@ -54,12 +52,7 @@ internal fun DayTotals(state: DayUiState, onMarkFast: () -> Unit, onUndoFast: ()
             }
             else -> Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (state.isToday) "Nothing logged yet" else "Nothing logged for this day")
-                if (state.state != DayState.FUTURE) {
-                    OutlinedButton(
-                        onClick = onMarkFast, colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-                        border = BorderStroke(1.3.dp, colors.outline),
-                    ) { Text("Mark as fast day") }
-                }
+                if (state.state != DayState.FUTURE) AccentOutlinedButton("Mark as fast day", onMarkFast)
             }
         }
     }

@@ -1,13 +1,18 @@
 package app.caloriecount.ui.theme
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -56,8 +61,23 @@ class ThemeScreenshots {
 
     private fun save(name: String, node: SemanticsNodeInteraction = rule.onRoot()) {
         rule.waitForIdle()
+        write(name, node.captureToImage().asAndroidBitmap())
+    }
+
+    /** Sheets and menus open in a window of their own, which captureToImage can't see. It's found here by [text] in it. */
+    private fun saveWindowWith(text: String, name: String) {
+        rule.mainClock.advanceTimeBy(1_000)
+        val root = rule.onNode(isRoot() and hasAnyDescendant(hasText(text))).fetchSemanticsNode().root as ViewRootForTest
+        val bitmap = rule.runOnUiThread {
+            val view = root.view.rootView
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        write(name, bitmap)
+    }
+
+    private fun write(name: String, bitmap: Bitmap) {
         val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs(); delete() }
-        file.outputStream().use { node.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue("$file is empty", file.length() > 0)
     }
 
@@ -149,4 +169,24 @@ class ThemeScreenshots {
 
     @Test fun weight() { tap("Weight"); save("weight") }
     @Test fun settings() { tap("Settings"); save("settings") }
+
+    @Test fun sortMenu() { seed(folders = false); tap("Sort"); await("Time added"); saveWindowWith("Time added", "sort-menu") }
+    @Test fun addFoodSheet() { tap("+ Add food"); await("Enter calories"); saveWindowWith("Enter calories", "add-food-sheet") }
+
+    @Test fun weighInSheet() {
+        tap("Weight")
+        rule.onNode(hasContentDescription("Scale, ", substring = true)).performClick()
+        await("New weigh-in")
+        saveWindowWith("New weigh-in", "weigh-in-sheet")
+    }
+
+    @Test fun draggingOverAFood() {
+        seed(folders = false)
+        fun center(name: String) = rule.onNodeWithContentDescription("Reorder or group $name").fetchSemanticsNode().boundsInRoot.center
+        val from = center("Fried egg")
+        val to = center("Loaded Potato with bacon")
+        rule.onRoot().performTouchInput { down(from); repeat(5) { moveBy((to - from) / 5f) } }
+        save("today-dragging")
+        rule.onRoot().performTouchInput { cancel() }
+    }
 }

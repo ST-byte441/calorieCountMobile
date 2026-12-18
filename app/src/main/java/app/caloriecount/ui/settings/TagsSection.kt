@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.R
 import app.caloriecount.data.TagResult
 import app.caloriecount.data.db.FoodTag
@@ -80,7 +80,7 @@ fun TagsSection(
             tagCountLabel(tags.size), Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = { open = true }) { Text("Manage tags") }
+        AccentOutlinedButton("Manage tags", onClick = { open = true })
     }
     if (open) TagsDialog(tags, onSave, onDelete, onMove, onDismiss = { open = false })
 }
@@ -132,7 +132,7 @@ private fun TagsDialog(
                 }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = { editing = TagEdit(null) }) { Text("Add tag") }
+                    AccentOutlinedButton("Add tag", onClick = { editing = TagEdit(null) })
                 }
             }
         }

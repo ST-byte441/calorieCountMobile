@@ -19,6 +19,7 @@ import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.EntrySource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,12 @@ class TagUiTest {
         rule.waitUntilExactlyOneExists(hasText("☕") and hasText("Latte") and hasClickAction(), 10_000)
     }
     private val container get() = (rule.activity.application as CalorieApp).container
+
+    /** The settings file outlives each test, so the next one would start left-handed. */
+    @After fun backToRightHanded() {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.RIGHT) }
+    }
 
     @Test fun editTagInsidePopupKeepsPopupOpen() {
         tap("Settings")

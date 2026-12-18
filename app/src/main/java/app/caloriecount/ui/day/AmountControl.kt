@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.serving
@@ -43,23 +45,25 @@ internal fun AmountControl(entry: FoodEntry, onChange: (Int) -> Unit) {
     when (LocalAppStyle.current.amount) {
         AmountStyle.OUTLINED_PILL -> Row(ownTaps.pillOutline(MaterialTheme.colorScheme.outline), verticalAlignment = Alignment.CenterVertically) {
             PillButton(R.drawable.ic_remove, less, canLess) { onChange(-1) }
-            Amount(entry, Modifier.widthIn(min = 28.dp))
+            Amount(entry, Modifier.weight(1f, fill = false).widthIn(min = 28.dp))
             PillButton(R.drawable.ic_add, more, canMore) { onChange(1) }
         }
         AmountStyle.TONAL_BUTTONS -> Row(ownTaps, verticalAlignment = Alignment.CenterVertically) {
             val container = MaterialTheme.colorScheme.secondaryContainer
             ArrowButton(R.drawable.ic_remove, less, { onChange(-1) }, enabled = canLess, container = container)
-            Amount(entry, Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp))
+            Amount(entry, Modifier.weight(1f, fill = false).widthIn(min = 40.dp).padding(horizontal = 4.dp))
             ArrowButton(R.drawable.ic_add, more, { onChange(1) }, enabled = canMore, container = container)
         }
     }
 }
 
+/** Shrinks to fit between the buttons, which keep their size. */
 @Composable
 private fun Amount(entry: FoodEntry, modifier: Modifier) {
     Text(
         formatAmount(entry.amount), modifier, style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
     )
 }
 

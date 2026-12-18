@@ -27,6 +27,7 @@ fun ArrowButton(
         onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = container, contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = container.copy(alpha = 0.5f),
         ),
     ) {
         Icon(painterResource(icon), contentDescription = description)
