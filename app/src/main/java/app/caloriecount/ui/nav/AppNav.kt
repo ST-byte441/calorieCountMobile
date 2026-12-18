@@ -4,19 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,8 +60,6 @@ private const val DAY = "day/{epochDay}"
 
 fun dayRoute(date: LocalDate) = "day/${date.toEpochDay()}"
 
-private data class Tab(val route: String, val label: String, @param:DrawableRes val icon: Int)
-
 private val tabs = listOf(
     Tab(TODAY, "Today", R.drawable.ic_nav_today),
     Tab(TRENDS, "Trends", R.drawable.ic_nav_trends),
@@ -92,19 +86,11 @@ fun AppNav() {
     }
     fun openSettings() = openTab(SETTINGS)
     Scaffold(
+        // The theme draws the background behind every screen.
+        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            NavigationBar {
-                tabs.forEach { tab ->
-                    NavigationBarItem(
-                        // A day opened from Trends still belongs to the Trends tab.
-                        selected = current == tab.route || (current == DAY && tab.route == TRENDS),
-                        onClick = { openTab(tab.route) },
-                        // The visible label already names the tab for screen readers.
-                        icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            }
+            // A day opened from Trends still belongs to the Trends tab.
+            BottomBar(tabs, isSelected = { current == it.route || (current == DAY && it.route == TRENDS) }, onOpen = { openTab(it.route) })
         },
     ) { padding ->
         NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding)) {

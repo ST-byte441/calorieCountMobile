@@ -18,12 +18,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.settings.Handedness
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.RadioButton
@@ -147,7 +147,7 @@ fun SettingsScreen(
                 TextButton(onClick = vm::clearApiKey) { Text("Remove") }
             }
         } else {
-            OutlinedButton(onClick = { editingKey = true }) { Text("Add API key") }
+            AccentOutlinedButton("Add API key", onClick = { editingKey = true })
         }
 
         HorizontalDivider()
@@ -171,14 +171,14 @@ fun SettingsScreen(
         HorizontalDivider()
         Text("Backup", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { exportLauncher.launch(backupFileName(today, auto = false)) }) { Text("Export now") }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Import") }
+            AccentOutlinedButton("Export now", onClick = { exportLauncher.launch(backupFileName(today, auto = false)) })
+            AccentOutlinedButton("Import", onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Automatic backup", Modifier.weight(1f))
             Switch(settings.autoBackupEnabled, vm::setAutoBackup)
         }
-        OutlinedButton(onClick = { folderLauncher.launch(null) }) { Text("Backup folder") }
+        AccentOutlinedButton("Backup folder", onClick = { folderLauncher.launch(null) })
         Text(
             lastBackupText(settings, ZoneId.systemDefault()),
             color = if (settings.lastBackupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,

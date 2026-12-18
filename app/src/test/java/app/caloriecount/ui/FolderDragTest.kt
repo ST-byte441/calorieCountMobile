@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -368,7 +369,7 @@ class FolderDragTest {
         rule.onNodeWithText("Goal: 2,000").assertDoesNotExist()
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Delete").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("Delete Food", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Goal: 2,000").assertDoesNotExist()
     }
 }

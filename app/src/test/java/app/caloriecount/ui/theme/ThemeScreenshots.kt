@@ -1,0 +1,192 @@
+package app.caloriecount.ui.theme
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import app.caloriecount.CalorieApp
+import app.caloriecount.MainActivity
+import app.caloriecount.data.NewEntry
+import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.Serving
+import app.caloriecount.settings.Handedness
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+
+/** Saves a picture of each screen to `app/build/screenshots/`, to look at after changing a theme. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h900dp-xhdpi")
+class ThemeScreenshots {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val container get() = (rule.activity.application as CalorieApp).container
+    private val today = LocalDate.now()
+
+    /** The settings file outlives each test, so the next one would start left-handed. */
+    @After fun backToRightHanded() = handedness(Handedness.RIGHT)
+
+    private fun handedness(h: Handedness) {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(h) }
+    }
+
+    private fun save(name: String, node: SemanticsNodeInteraction = rule.onRoot()) {
+        rule.waitForIdle()
+        write(name, node.captureToImage().asAndroidBitmap())
+    }
+
+    /** Sheets and menus open in a window of their own, which captureToImage can't see. It's found here by [text] in it. */
+    private fun saveWindowWith(text: String, name: String) {
+        rule.mainClock.advanceTimeBy(1_000)
+        val root = rule.onNode(isRoot() and hasAnyDescendant(hasText(text))).fetchSemanticsNode().root as ViewRootForTest
+        val bitmap = rule.runOnUiThread {
+            val view = root.view.rootView
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        write(name, bitmap)
+    }
+
+    private fun write(name: String, bitmap: Bitmap) {
+        val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs(); delete() }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue("$file is empty", file.length() > 0)
+    }
+
+    private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 10_000)
+    private fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performClick()
+
+    /** The mockup's three foods, with Dinner holding two of them and Snacks one more when [folders] is true. */
+    private fun seed(folders: Boolean) {
+        val c = container
+        runBlocking(Dispatchers.IO) {
+            val tags = c.tags.observeAll().first()
+            val rows = c.days.addEntries(
+                today,
+                listOf(
+                    NewEntry("Kirkland Sparkling Energy", Serving(10), tags[0].id),
+                    NewEntry("Loaded Potato with bacon", Serving(160, 1.0, 2.0), tags[1].id),
+                    NewEntry("Fried egg", Serving(90, 1.0, 3.0), tags[2].id),
+                ) + if (folders) listOf(NewEntry("Chips", Serving(180))) else emptyList(),
+                EntrySource.MANUAL,
+            )
+            if (folders) {
+                c.folders.create("Dinner", listOf(rows[1].id, rows[2].id))
+                c.folders.create("Snacks", listOf(rows[3].id))
+            }
+        }
+        await("Kirkland Sparkling Energy")
+        if (folders) {
+            await("Dinner")
+            rule.waitForIdle()
+            rule.onNode(hasText("Dinner") and hasClickAction()).performTouchInput { click(Offset(centerX, centerY)) }
+            await("Fried egg")
+        }
+    }
+
+    @Test fun todayWithFoods() { seed(folders = false); save("today") }
+    @Test fun todayWithFolders() { seed(folders = true); save("today-folders") }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun todayNarrowLargeText() { seed(folders = true); save("today-narrow-large-text") }
+
+    @Test fun leftHanded() { handedness(Handedness.LEFT); seed(folders = true); save("today-left-handed") }
+    @Test fun emptyDay() { await("Nothing logged yet"); save("today-empty") }
+
+    @Test fun overGoal() {
+        val days = container.days
+        runBlocking(Dispatchers.IO) { days.addEntries(today, listOf(NewEntry("Pizza", 2230)), EntrySource.MANUAL) }
+        await("Pizza")
+        save("today-over-goal")
+    }
+
+    @Test fun fastDay() {
+        val days = container.days
+        runBlocking(Dispatchers.IO) { days.markFast(today) }
+        await("Undo fast")
+        save("today-fast")
+    }
+
+    @Test fun editDialog() {
+        seed(folders = false)
+        rule.onNode(hasText("Fried egg") and hasClickAction()).performTouchInput { click(Offset(centerX, 20f)) }
+        await("Edit entry")
+        save("edit-dialog", rule.onNode(isDialog()))
+    }
+
+    @Test fun calendar() {
+        val days = container.days
+        runBlocking(Dispatchers.IO) {
+            days.markFast(today.minusDays(1))
+            days.addEntries(today.minusDays(3), listOf(NewEntry("Salad", 400)), EntrySource.MANUAL)
+            days.addEntries(today, listOf(NewEntry("Toast", 90)), EntrySource.MANUAL)
+        }
+        await("Toast")
+        rule.onNodeWithContentDescription("Open calendar", useUnmergedTree = true).performTouchInput { click() }
+        rule.waitUntilExactlyOneExists(isDialog(), 10_000)
+        save("calendar", rule.onNode(isDialog()))
+    }
+
+    @Test fun trends() {
+        val days = container.days
+        runBlocking(Dispatchers.IO) {
+            for (i in 0L..3L) days.addEntries(today.minusDays(i), listOf(NewEntry("Salad", 1400 + 300 * i.toInt())), EntrySource.MANUAL)
+        }
+        tap("Trends")
+        await("avg/day")
+        // The chart loads its data off the test's clock, then animates in.
+        repeat(20) { Thread.sleep(100); rule.mainClock.advanceTimeBy(200); rule.waitForIdle() }
+        save("trends")
+    }
+
+    @Test fun weight() { tap("Weight"); save("weight") }
+    @Test fun settings() { tap("Settings"); save("settings") }
+
+    @Test fun sortMenu() { seed(folders = false); tap("Sort"); await("Time added"); saveWindowWith("Time added", "sort-menu") }
+    @Test fun addFoodSheet() { tap("+ Add food"); await("Enter calories"); saveWindowWith("Enter calories", "add-food-sheet") }
+
+    @Test fun weighInSheet() {
+        tap("Weight")
+        rule.onNode(hasContentDescription("Scale, ", substring = true)).performClick()
+        await("New weigh-in")
+        saveWindowWith("New weigh-in", "weigh-in-sheet")
+    }
+
+    @Test fun draggingOverAFood() {
+        seed(folders = false)
+        fun center(name: String) = rule.onNodeWithContentDescription("Reorder or group $name").fetchSemanticsNode().boundsInRoot.center
+        val from = center("Fried egg")
+        val to = center("Loaded Potato with bacon")
+        rule.onRoot().performTouchInput { down(from); repeat(5) { moveBy((to - from) / 5f) } }
+        save("today-dragging")
+        rule.onRoot().performTouchInput { cancel() }
+    }
+}

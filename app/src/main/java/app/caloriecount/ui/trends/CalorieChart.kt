@@ -83,7 +83,7 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
             rememberLineComponent(fill = Fill(colors.primary), thickness = 12.dp),
             rememberLineComponent(fill = Fill(colors.error), thickness = 12.dp),
             rememberLineComponent(fill = Fill(colors.tertiary), thickness = 12.dp),
-            rememberLineComponent(fill = Fill(colors.outlineVariant), thickness = 12.dp),
+            rememberLineComponent(fill = Fill(colors.onSurfaceVariant.copy(alpha = 0.45f)), thickness = 12.dp),
         ),
         mergeMode = { ColumnCartesianLayer.MergeMode.Stacked },
         dataLabel = rememberTextComponent(style = TextStyle(color = colors.tertiary)),

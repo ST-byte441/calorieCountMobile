@@ -1,7 +1,7 @@
 package app.caloriecount.ui.day
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -12,6 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -37,9 +43,8 @@ import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.common.servingTexts
-import app.caloriecount.ui.format.formatCalories
-import app.caloriecount.domain.SortBy
 import app.caloriecount.ui.format.formatDayHeader
+import app.caloriecount.ui.theme.LocalAppStyle
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,22 +106,27 @@ fun DayScreen(
         viewModel.orderMessages.collect { m -> offerUndo(m.text) { viewModel.undoSort(m.before, m.date) } }
     }
 
-    val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
+    val foodRow: @Composable (FoodEntry, inFolder: Boolean) -> Unit = { e, inFolder ->
         FoodRow(
             e, tagEmoji = s.tags.firstOrNull { it.id == e.tagId }?.emoji, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
             onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
             onMove = { moving = e }, onMoveBy = { viewModel.moveBy(ItemRef.Food(e.id), it) },
             handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)), handleOnLeft = handleOnLeft,
-            modifier = rowModifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
-                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f),
+            // The drop marks come first, so they cover the whole row and not only its indented part.
+            modifier = Modifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
+                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f)
+                .then(if (inFolder) Modifier.insideFolder() else Modifier),
         )
     }
 
     Scaffold(
         modifier = modifier,
+        // The theme's own background shows through.
+        containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
@@ -143,58 +153,22 @@ fun DayScreen(
         },
     ) { padding ->
         Box(
-            Modifier.padding(padding).padding(16.dp).onGloballyPositioned(drag::onContainer)
+            Modifier.padding(padding).padding(horizontal = 20.dp, vertical = 12.dp).onGloballyPositioned(drag::onContainer)
                 .pointerInput(drag) { with(drag) { trackPointer { onDrop(it) } } },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Banners and totals scroll with the list, so they can never push "Add food" off a small screen.
                 LazyColumn(Modifier.weight(1f).onGloballyPositioned(drag::onList), state = drag.listState) {
                     item {
-                        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             backupBanner()
-                            val color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                            Text(
-                                if (s.state == DayState.FAST) "Fast day · 0 Cal" else "${formatCalories(s.total)} Cal",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = if (s.isOver) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text("Goal: ${formatCalories(s.goal)}", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(
-                                progress = { if (s.goal <= 0) 0f else (s.total.toFloat() / s.goal).coerceIn(0f, 1f) },
-                                color = color,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (s.state != DayState.FAST) Text(s.remaining, color = color)
-
-                            when (s.state) {
-                                DayState.FAST -> OutlinedButton(onClick = viewModel::unmarkFast) { Text("Undo fast") }
-                                DayState.LOGGED -> Unit
-                                else -> {
-                                    Text(if (s.isToday) "Nothing logged yet" else "Nothing logged for this day")
-                                    if (s.state != DayState.FUTURE) {
-                                        OutlinedButton(onClick = viewModel::markFast) { Text("Mark as fast day") }
-                                    }
-                                }
-                            }
-                            if (s.state == DayState.LOGGED) {
-                                var sortOpen by remember { mutableStateOf(false) }
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                    TextButton(onClick = { sortOpen = true }) { Text("Sort") }
-                                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                                        listOf(
-                                            "Time added" to SortBy.TIME_ADDED, "Category" to SortBy.CATEGORY,
-                                            "Calories" to SortBy.CALORIES, "Name" to SortBy.NAME,
-                                        ).forEach { (label, by) ->
-                                            DropdownMenuItem(text = { Text(label) }, onClick = { sortOpen = false; viewModel.sort(by) })
-                                        }
-                                    }
-                                }
-                            }
+                            DayTotals(s, onMarkFast = viewModel::markFast, onUndoFast = viewModel::unmarkFast)
+                            if (s.state == DayState.LOGGED) FoodLogHeader(onSort = viewModel::sort)
                         }
                     }
                     s.items.forEach { item ->
                         when (item) {
-                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, Modifier) }
+                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, false) }
                             is DayItem.Folder -> {
                                 val folder = item.folder
                                 val open = folder.id in openFolders
@@ -211,13 +185,12 @@ fun DayScreen(
                                     )
                                 }
                                 if (open) {
-                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, Modifier.padding(start = 16.dp)) }
+                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, true) }
                                     item(key = addKey(folder.id)) {
-                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id))) {
+                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id)).padding(bottom = 8.dp).insideFolder()) {
                                             TextButton(
                                                 onClick = { addingTo = folder.id; showAdd = true },
-                                                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                                                    .semantics { contentDescription = "Add food to ${folder.name}" },
+                                                modifier = Modifier.semantics { contentDescription = "Add food to ${folder.name}" },
                                             ) { Text("+ Add food") }
                                         }
                                     }
@@ -236,9 +209,11 @@ fun DayScreen(
                             containerColor = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
                             contentColor = if (over) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer,
                         )
-                    } else ButtonDefaults.buttonColors(),
-                    modifier = Modifier.fillMaxWidth().onGloballyPositioned(drag::onRemoveArea),
-                ) { Text(if (removing) "Remove from folder" else "+ Add food") }
+                    } else ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).onGloballyPositioned(drag::onRemoveArea)
+                        .then(if (removing) Modifier else Modifier.background(LocalAppStyle.current.addButton, MaterialTheme.shapes.large)),
+                ) { Text(if (removing) "Remove from folder" else "+ Add food", style = MaterialTheme.typography.titleMedium) }
             }
             DraggedFood(drag)
         }
@@ -341,7 +316,19 @@ private fun Modifier.dropHighlight(drag: FoodDragState, foodKey: Long?, folderId
         is DropAction.MoveInto -> action.folderId == folderId
         else -> false
     }
-    return if (on) border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else this
+    if (!on) return this
+    val color = MaterialTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        // Outside the row at the sides, where its calories run to the edge. A folder has a gap above it to leave out.
+        val stroke = 2.dp.toPx()
+        val out = 6.dp.toPx()
+        val top = if (foodKey == null) 5.dp.toPx() else 0f
+        drawRoundRect(
+            color, topLeft = Offset(-out, top + stroke / 2), size = Size(size.width + 2 * out, size.height - top - stroke),
+            cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(stroke),
+        )
+    }
 }
 
 /** Row keys of the day's list. */

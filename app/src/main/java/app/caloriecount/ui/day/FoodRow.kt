@@ -1,32 +1,42 @@
 package app.caloriecount.ui.day
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
-import app.caloriecount.data.db.serving
-import app.caloriecount.domain.formatAmount
-import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.RowAction
+import app.caloriecount.ui.theme.RowStyle
 
 @Composable
 fun FoodRow(
@@ -45,27 +55,62 @@ fun FoodRow(
     handleOnLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        modifier = modifier
-            .clickable(onClick = onEdit)
+    val rows = LocalAppStyle.current.rows
+    val surface = when (rows) {
+        RowStyle.Divided -> Modifier
+        is RowStyle.Cards -> Modifier.padding(bottom = 6.dp).clip(MaterialTheme.shapes.medium).background(rows.fill)
+    }
+    Column(
+        modifier.fillMaxWidth().then(surface).clickable(onClick = onEdit)
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
-        headlineContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (tagEmoji != null) "$tagEmoji ${entry.name}" else entry.name, Modifier.weight(1f))
-                Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
+    ) {
+        Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (handleOnLeft) DragHandle(entry.name, handleModifier)
+            // The amount gets a line of its own, so it fits under long names on narrow screens.
+            Row(Modifier.weight(1f)) {
+                if (tagEmoji != null) Text(tagEmoji, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Takes what the trash icon leaves, so a long amount never squeezes the icon.
+                        Box(Modifier.weight(1f)) { AmountControl(entry, onChangeAmount) }
+                        when (LocalAppStyle.current.rowAction) {
+                            RowAction.TRASH -> IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                                // At the end of its touch area, so it lines up with the calories above.
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                                }
+                            }
+                            RowAction.MENU -> FoodMenu(entry.name, onEdit, onMove, onDelete)
+                        }
+                    }
+                }
             }
-        },
-        // A second line of its own, so the buttons fit next to long names on narrow screens.
-        supportingContent = {
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AmountStepper(entry, onChangeAmount)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDelete) { Text("Delete") }
+            if (!handleOnLeft) DragHandle(entry.name, handleModifier)
+        }
+        when (rows) {
+            RowStyle.Divided -> HorizontalDivider()
+            is RowStyle.Cards -> Unit
+        }
+    }
+}
+
+@Composable
+private fun FoodMenu(name: String, onEdit: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Options for $name")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf("Edit" to onEdit, "Move to folder" to onMove, "Delete" to onDelete).forEach { (label, action) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
             }
-        },
-        leadingContent = if (handleOnLeft) { { DragHandle(entry.name, handleModifier) } } else null,
-        trailingContent = if (handleOnLeft) null else { { DragHandle(entry.name, handleModifier) } },
-    )
+        }
+    }
 }
 
 /** "Move up" and "Move down", for screen readers in place of dragging. */
@@ -82,20 +127,4 @@ internal fun DragHandle(name: String, handleModifier: Modifier) {
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = handleModifier.semantics(mergeDescendants = true) {}.size(48.dp).padding(12.dp),
     )
-}
-
-@Composable
-private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArrowButton(
-            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
-        )
-        Text(
-            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
-        )
-        ArrowButton(
-            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
-        )
-    }
 }

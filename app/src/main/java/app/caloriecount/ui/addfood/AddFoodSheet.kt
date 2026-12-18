@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caloriecount.ui.common.AccentOutlinedButton
 import app.caloriecount.data.SuggestionAdd
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.formatAmount
@@ -72,7 +73,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
     // Wraps whole buttons to a new line instead of squeezing their labels.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = vm::estimate, enabled = s.text.isNotBlank()) { Text("Estimate with AI") }
-        OutlinedButton(onClick = vm::showManualField) { Text("Enter calories") }
+        AccentOutlinedButton("Enter calories", onClick = vm::showManualField)
     }
     if (showManual) {
         Button(onClick = vm::save, enabled = s.canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }

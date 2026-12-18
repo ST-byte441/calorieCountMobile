@@ -22,7 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +35,18 @@ import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.domain.DayItem
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.LocalAppStyle
+
+/**
+ * Marks a row as one of an open folder's: a line down its left side, which joins up with the rows above and below, and the
+ * content indented past it.
+ */
+@Composable
+internal fun Modifier.insideFolder(): Modifier {
+    val color = LocalAppStyle.current.folderLine
+    return drawBehind { drawRect(color, topLeft = Offset(11.dp.toPx(), 0f), size = Size(3.dp.toPx(), size.height)) }
+        .padding(start = 24.dp)
+}
 
 /** A folder's name and total. Its foods are rows of their own, shown below while it's open. */
 @Composable
@@ -54,15 +69,15 @@ fun FolderRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     Surface(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (handleOnLeft) DragHandle(item.folder.name, handleModifier)
             Row(
                 Modifier.weight(1f).clickable(onClick = onToggle)
                     .semantics { stateDescription = if (open) "Open" else "Closed"; customActions = moveActions(onMoveBy) }
-                    .heightIn(min = 56.dp).padding(start = if (handleOnLeft) 0.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                    .heightIn(min = 54.dp).padding(start = if (handleOnLeft) 0.dp else 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null, Modifier.rotate(if (open) 0f else -90f))
