@@ -11,18 +11,24 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Serving
 import app.caloriecount.ui.theme.CalorieTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -123,5 +129,65 @@ class DayLookTest {
         for (name in listOf("Feast", "Feast two", "Feast three")) log(name, Serving(20000))
         await("60,000 Cal")
         assertNotCutOff("60,000 Cal")
+    }
+
+    private fun stored(): List<FoodEntry> {
+        val days = container.days
+        return runBlocking(Dispatchers.IO) { days.observeDay(today).first().entries }
+    }
+
+    @Test fun trashDeletesWithUndo() {
+        log("Coffee")
+        val id = stored().single().id
+        rule.onNodeWithContentDescription("Delete Coffee").performClick()
+        await("Deleted")
+        rule.waitUntil(10_000) { stored().isEmpty() }
+        tap("Undo")
+        rule.waitUntil(10_000) { stored().isNotEmpty() }
+        assertEquals(listOf(id to "Coffee"), stored().map { it.id to it.name })
+    }
+
+    @Test fun undoRestoresTheOnlyFoodInAFolder() {
+        log("Ribeye")
+        val folders = container.folders
+        val id = stored().single().id
+        runBlocking(Dispatchers.IO) { folders.create("Dinner", listOf(id)) }
+        await("Dinner")
+        tap("Dinner")
+        await("Ribeye")
+        rule.onNodeWithContentDescription("Delete Ribeye").performClick()
+        rule.waitUntil(10_000) { stored().isEmpty() }
+        rule.waitUntilDoesNotExist(hasText("Dinner"), 10_000)
+        tap("Undo")
+        rule.waitUntil(10_000) { stored().isNotEmpty() }
+        await("Dinner")
+        val days = container.days
+        val folder = runBlocking(Dispatchers.IO) { days.observeDay(today).first().items }.filterIsInstance<DayItem.Folder>().single()
+        assertEquals("Dinner", folder.folder.name)
+        assertEquals(listOf("Ribeye"), folder.entries.map { it.name })
+    }
+
+    /** Real touches, because a disabled button lets them through to the row behind it. */
+    @Test fun tapsOnThePillNeverOpenEdit() {
+        log("Coffee")
+        rule.onNodeWithContentDescription("One less Coffee").performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit entry").assertDoesNotExist()
+        rule.onNode(hasText("1") and !hasClickAction(), useUnmergedTree = true).performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Edit entry").assertDoesNotExist()
+        assertEquals(1.0, stored().single().amount, 0.0)
+    }
+
+    @Test fun emojiAndNameAreSeparate() {
+        val c = container
+        runBlocking(Dispatchers.IO) {
+            val tag = c.tags.observeAll().first().first { it.emoji == "☕" }
+            c.days.addEntries(today, listOf(NewEntry("Latte", 190, tag.id), NewEntry("Toast", 90)), EntrySource.MANUAL)
+        }
+        await("Toast")
+        fun text(t: String) = bounds(rule.onNode(hasText(t) and !hasClickAction(), useUnmergedTree = true))
+        assertTrue("the name is right of the emoji", text("Latte").left >= text("☕").right)
+        assertEquals("no gap without an emoji", text("☕").left, text("Toast").left, 1f)
     }
 }

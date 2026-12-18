@@ -61,7 +61,7 @@ class TagUiTest {
         tap("None")
         tap("☕ Coffee & tea")
         tap("Save")
-        await("☕ Latte")
+        rule.waitUntilExactlyOneExists(hasText("☕") and hasText("Latte") and hasClickAction(), 10_000)
     }
     private val container get() = (rule.activity.application as CalorieApp).container
 

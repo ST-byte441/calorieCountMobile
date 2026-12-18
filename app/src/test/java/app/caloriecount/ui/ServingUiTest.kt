@@ -27,7 +27,11 @@ import app.caloriecount.domain.Serving
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.Assert.assertEquals
 import org.junit.Test
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -127,10 +131,13 @@ class ServingUiTest {
     fun rowFitsNarrowLargeText() {
         val name = "Chicken burrito bowl with rice, beans, cheese and guacamole"
         log(name, Serving(1250, 1.0, 12.5))
-        for (d in listOf("One less $name", "One more $name")) {
+        for (d in listOf("One less $name", "One more $name", "Delete $name")) {
             button(d).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
-        rule.onNodeWithText("Delete").assertIsDisplayed()
+        val calories = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText("15,625 Cal") and hasAnyAncestor(hasClickAction()), useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(calories)
+        assertEquals("the calories stay on one line", 1, calories.single().lineCount)
         rule.onNode(hasText("12.5"), useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -143,7 +150,7 @@ class ServingUiTest {
         rule.waitUntilExactlyOneExists(hasText("Added"), 10_000)
         rule.mainClock.advanceTimeBy(12_000)
         rule.onNodeWithText("Added").assertDoesNotExist()
-        rule.onNodeWithText("Delete").performClick()
+        button("Delete Coffee").performClick()
         rule.waitUntilExactlyOneExists(hasText("Deleted"), 10_000)
         rule.mainClock.advanceTimeBy(12_000)
         rule.onNodeWithText("Deleted").assertDoesNotExist()

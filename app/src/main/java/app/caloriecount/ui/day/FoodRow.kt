@@ -2,16 +2,17 @@ package app.caloriecount.ui.day
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,13 +20,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
-import app.caloriecount.data.db.serving
-import app.caloriecount.domain.formatAmount
-import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.format.formatCalories
 
 @Composable
@@ -45,27 +43,33 @@ fun FoodRow(
     handleOnLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        modifier = modifier
-            .clickable(onClick = onEdit)
+    Column(
+        modifier.fillMaxWidth().clickable(onClick = onEdit)
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
-        headlineContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (tagEmoji != null) "$tagEmoji ${entry.name}" else entry.name, Modifier.weight(1f))
-                Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium)
+    ) {
+        Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (handleOnLeft) DragHandle(entry.name, handleModifier)
+            // The amount gets a line of its own, so it fits under long names on narrow screens.
+            Row(Modifier.weight(1f)) {
+                if (tagEmoji != null) Text(tagEmoji, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text("${formatCalories(entry.calories)} Cal", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AmountControl(entry, onChangeAmount)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                            Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                        }
+                    }
+                }
             }
-        },
-        // A second line of its own, so the buttons fit next to long names on narrow screens.
-        supportingContent = {
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AmountStepper(entry, onChangeAmount)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDelete) { Text("Delete") }
-            }
-        },
-        leadingContent = if (handleOnLeft) { { DragHandle(entry.name, handleModifier) } } else null,
-        trailingContent = if (handleOnLeft) null else { { DragHandle(entry.name, handleModifier) } },
-    )
+            if (!handleOnLeft) DragHandle(entry.name, handleModifier)
+        }
+        HorizontalDivider()
+    }
 }
 
 /** "Move up" and "Move down", for screen readers in place of dragging. */
@@ -82,20 +86,4 @@ internal fun DragHandle(name: String, handleModifier: Modifier) {
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = handleModifier.semantics(mergeDescendants = true) {}.size(48.dp).padding(12.dp),
     )
-}
-
-@Composable
-private fun AmountStepper(entry: FoodEntry, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArrowButton(
-            R.drawable.ic_remove, "One less ${entry.name}", { onChange(-1) }, enabled = entry.serving.step(-1) != null,
-        )
-        Text(
-            formatAmount(entry.amount), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp),
-        )
-        ArrowButton(
-            R.drawable.ic_add, "One more ${entry.name}", { onChange(1) }, enabled = entry.serving.step(1) != null,
-        )
-    }
 }
