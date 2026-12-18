@@ -225,6 +225,9 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
             save("sky-$name")
         }
     }
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun settingsNarrowLargeText() { tap("Settings"); save("settings-narrow-large-text") }
+
     @Test fun settings() { tap("Settings"); save("settings") }
 
     @Test fun sortMenu() { seed(folders = false); tap("Sort"); await("Time added"); saveWindowWith("Time added", "sort-menu") }

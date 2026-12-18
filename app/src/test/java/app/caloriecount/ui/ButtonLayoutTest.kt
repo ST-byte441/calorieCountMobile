@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import app.caloriecount.MainActivity
+import app.caloriecount.settings.ThemeChoice
+import app.caloriecount.ui.theme.label
 import app.caloriecount.ui.update.UpdateBanner
 import app.caloriecount.update.Release
 import app.caloriecount.update.UpdateState
@@ -47,7 +49,9 @@ class ButtonLayoutTest {
                 node.config[SemanticsProperties.Text].joinToString("") to layouts.single().lineCount
             }
         assertTrue("missing buttons in ${labels.keys}", labels.keys.containsAll(expected.toList()))
-        assertEquals("labels that wrap", emptyMap<String, Int>(), labels.filterValues { it > 1 })
+        // Theme names may wrap between words; ThemePickerTest covers them.
+        val themes = ThemeChoice.entries.map { it.label }
+        assertEquals("labels that wrap", emptyMap<String, Int>(), labels.filter { (label, lines) -> lines > 1 && label !in themes })
     }
 
     private fun openManualEntry() {
