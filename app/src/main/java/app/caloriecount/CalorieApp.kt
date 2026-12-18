@@ -17,6 +17,7 @@ class CalorieApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.theme // starts reading it, so it's ready by the time the first screen needs it
         // Re-establish the auto-backup schedule after a restore or reinstall (idempotent: KEEP policy).
         appScope.launch {
             // Best effort: a settings/WorkManager failure must never crash the app (or unit tests

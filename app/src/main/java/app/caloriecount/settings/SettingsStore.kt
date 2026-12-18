@@ -17,6 +17,9 @@ import java.time.Instant
 /** Which hand the owner uses. The drag handle on Today goes on the other side, away from the thumb. */
 enum class Handedness { RIGHT, LEFT }
 
+/** The look the owner picked. [MATCH_PHONE] is Light or Dark, whichever the phone is using. Saved by name. */
+enum class ThemeChoice { MATCH_PHONE, LIGHT, DARK, LAVENDER, WARM, GLASS }
+
 data class AppSettings(
     val goalWeightLb: Double? = null,
     val autoBackupEnabled: Boolean = true,
@@ -31,6 +34,8 @@ data class AppSettings(
     val cachedRelease: Release? = null,
     /** Kept on the phone only; not in backups. */
     val handedness: Handedness = Handedness.RIGHT,
+    /** Kept on the phone only; not in backups. */
+    val theme: ThemeChoice = ThemeChoice.LIGHT,
 )
 
 /** DataStore file name; backup rules reference datastore/settings.preferences_pb. */
@@ -52,6 +57,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
                 try { json.decodeFromString<Release>(it) } catch (_: SerializationException) { null }
             },
             handedness = p[HANDEDNESS]?.let { v -> Handedness.entries.firstOrNull { it.name == v } } ?: Handedness.RIGHT,
+            theme = p[THEME]?.let { v -> ThemeChoice.entries.firstOrNull { it.name == v } } ?: ThemeChoice.LIGHT,
         )
     }
 
@@ -105,6 +111,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[HANDEDNESS] = h.name }
     }
 
+    suspend fun setTheme(choice: ThemeChoice) {
+        dataStore.edit { it[THEME] = choice.name }
+    }
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
@@ -118,5 +128,6 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val LAST_ERROR = stringPreferencesKey("last_backup_error")
         val BANNER_DISMISSED = booleanPreferencesKey("backup_banner_dismissed")
         val HANDEDNESS = stringPreferencesKey("handedness")
+        val THEME = stringPreferencesKey("theme")
     }
 }

@@ -74,4 +74,19 @@ class SettingsStoreTest {
         ds.edit { it[stringPreferencesKey("handedness")] = "UPSIDE_DOWN" }
         assertEquals(Handedness.RIGHT, SettingsStore(ds).settings.first().handedness)
     }
+
+    @Test
+    fun themeIsSaved() = runTest {
+        val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
+        assertEquals(ThemeChoice.LIGHT, SettingsStore(ds).settings.first().theme)
+        SettingsStore(ds).setTheme(ThemeChoice.WARM)
+        assertEquals(ThemeChoice.WARM, SettingsStore(ds).settings.first().theme)
+    }
+
+    @Test
+    fun unknownThemeFallsBackToLight() = runTest {
+        val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
+        ds.edit { it[stringPreferencesKey("theme")] = "NEON" }
+        assertEquals(ThemeChoice.LIGHT, SettingsStore(ds).settings.first().theme)
+    }
 }
