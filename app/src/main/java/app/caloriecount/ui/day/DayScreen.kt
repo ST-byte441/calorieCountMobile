@@ -45,6 +45,7 @@ import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatDayHeader
 import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.gloss
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,7 +213,11 @@ fun DayScreen(
                     } else ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).onGloballyPositioned(drag::onRemoveArea)
-                        .then(if (removing) Modifier else Modifier.background(LocalAppStyle.current.addButton.brush, MaterialTheme.shapes.large)),
+                        .then(
+                            if (removing) Modifier
+                            else Modifier.gloss(MaterialTheme.shapes.large)
+                                .background(LocalAppStyle.current.addButton.brush, MaterialTheme.shapes.large),
+                        ),
                 ) { Text(if (removing) "Remove from folder" else "+ Add food", style = MaterialTheme.typography.titleMedium) }
             }
             DraggedFood(drag)

@@ -1,6 +1,5 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -34,9 +32,11 @@ import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
 import app.caloriecount.ui.theme.RowAction
 import app.caloriecount.ui.theme.RowStyle
+import app.caloriecount.ui.theme.panel
 
 @Composable
 fun FoodRow(
@@ -58,7 +58,7 @@ fun FoodRow(
     val rows = LocalAppStyle.current.rows
     val surface = when (rows) {
         RowStyle.Divided -> Modifier
-        is RowStyle.Cards -> Modifier.padding(bottom = 6.dp).clip(MaterialTheme.shapes.medium).background(rows.fill)
+        is RowStyle.Cards -> Modifier.padding(bottom = 6.dp).panel(MaterialTheme.shapes.medium, Fill(rows.fill)).padding(end = if (handleOnLeft) 10.dp else 0.dp)
     }
     Column(
         modifier.fillMaxWidth().then(surface).clickable(onClick = onEdit)

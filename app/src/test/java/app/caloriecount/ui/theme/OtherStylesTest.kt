@@ -53,7 +53,7 @@ class OtherStylesTest {
             background = Background(Color(0xFFDDE4FF), listOf(Glow(Color(0xFFE9DDFB), 1f, 1f, 1f, 1f))),
             totals = TotalsStyle.Card(
                 fill = Fill(listOf(Color(0xFF7B5BB0), Color(0xFF5B2A9D))),
-                content = Color.White, bar = Fill(Color.White), track = Color(0xFFA58BCB), over = over,
+                content = Color.White, remaining = Color.White, bar = Fill(Color.White), track = Color(0xFFA58BCB), over = over,
             ),
             rows = RowStyle.Cards(Color.White),
             amount = AmountStyle.TONAL_BUTTONS,

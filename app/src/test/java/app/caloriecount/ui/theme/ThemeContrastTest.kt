@@ -72,6 +72,7 @@ class ThemeContrastTest {
             val card = theme.style.totals as? TotalsStyle.Card ?: continue
             for (backdrop in theme.backdrops) for (fill in card.fill.colors.map { it.compositeOver(backdrop) }) {
                 r.check("$name total", card.content, fill)
+                r.check("$name remaining", card.remaining, fill)
                 r.check("$name total when over", card.over, fill)
             }
         }

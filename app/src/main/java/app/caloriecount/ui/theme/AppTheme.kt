@@ -15,6 +15,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 
 /** A whole look for the app. Screens read it through [MaterialTheme] and [LocalAppStyle], and never ask which theme it is. */
@@ -52,6 +54,10 @@ data class AppStyle(
     val folderHeader: Color,
     /** The line beside the foods in an open folder. */
     val folderLine: Color,
+    /** Makes cards, tiles and bars see-through; null draws them plain. See [panel]. */
+    val glass: Glass? = null,
+    /** The bottom bar's outline. */
+    val barShape: Shape = RectangleShape,
 )
 
 /** The day's total, goal and progress bar. */
@@ -60,8 +66,8 @@ sealed interface TotalsStyle {
     /** On the screen's own background, with a divider below. */
     data object Plain : TotalsStyle
 
-    /** [over] replaces [content] and [bar] when the day is over its goal. */
-    data class Card(val fill: Fill, val content: Color, val bar: Fill, val track: Color, val over: Color) : TotalsStyle
+    /** [remaining] is for what's left. [over] replaces it, [content] and [bar] when the day is over its goal. */
+    data class Card(val fill: Fill, val content: Color, val remaining: Color, val bar: Fill, val track: Color, val over: Color) : TotalsStyle
 }
 
 /** Food rows. */

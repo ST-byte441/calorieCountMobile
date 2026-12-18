@@ -1,12 +1,16 @@
 package app.caloriecount.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 private val Sky = Color(0xFFDFE0FE)
 private val Ink = Color(0xFF1C1745)
 private val MutedInk = Color(0xFF55517A)
 private val Accent = Color(0xFF4F3FC6)
+/** Glass at its clearest. */
+private val Clear = Color.White.copy(alpha = 0.3f)
 private val Selected = Color(0xFFD4D1FA)
 
 private val colors = lightColorScheme(
@@ -37,12 +41,17 @@ val GlassTheme = AppTheme(
             ),
         ),
         totals = TotalsStyle.Card(
-            fill = Fill(Color.White.copy(alpha = 0.5f)), content = Ink,
+            fill = Fill(Clear), content = Ink, remaining = Accent,
             bar = Fill(listOf(Color(0xFF5D6CF0), Color(0xFF6A5FE8), Color(0xFF8656DD))), track = Color(0x80BEB2F5), over = Color(0xFFB3261E),
         ),
-        rows = RowStyle.Cards(Color.White.copy(alpha = 0.5f)), amount = AmountStyle.TONAL_BUTTONS, rowAction = RowAction.MENU,
+        rows = RowStyle.Cards(Clear), amount = AmountStyle.TONAL_BUTTONS, rowAction = RowAction.MENU,
         addButton = Fill(listOf(Color(0xFF5A63E6), Color(0xFF5B5EE0), Color(0xFF7A4FD0))), arrowButton = Color.White.copy(alpha = 0.65f),
         progressBar = Fill(Accent), progressTrack = Color(0x80BEB2F5),
         folderHeader = Color(0xB3D2CAFF), folderLine = Color(0xFF9D97EA),
+        glass = Glass(
+            edge = Color.White.copy(alpha = 0.82f), clear = Clear, corner = Color.White.copy(alpha = 0.66f),
+            rim = Color.White.copy(alpha = 0.95f), shadow = Color(0x2E6052BE), folderTint = Color(0xFFD2CAFF), patch = Color(0x99C4B2FC),
+        ),
+        barShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
     ),
 )

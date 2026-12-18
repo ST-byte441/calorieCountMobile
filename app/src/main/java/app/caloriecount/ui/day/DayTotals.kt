@@ -1,6 +1,5 @@
 package app.caloriecount.ui.day
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +21,7 @@ import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
 import app.caloriecount.ui.theme.TotalsStyle
+import app.caloriecount.ui.theme.panel
 
 /** The day's total against its goal, and what to do with a day that has no foods. */
 @Composable
@@ -38,9 +38,9 @@ internal fun DayTotals(state: DayUiState, onMarkFast: () -> Unit, onUndoFast: ()
             is TotalsStyle.Card -> Totals(
                 state, number = if (state.isOver) totals.over else totals.content, goal = totals.content,
                 bar = if (state.isOver) Fill(totals.over) else totals.bar, track = totals.track,
-                // A remaining line in the bar's color could be hard to read on the card.
-                remaining = if (state.isOver) totals.over else totals.content,
-                modifier = Modifier.background(totals.fill.brush, MaterialTheme.shapes.large).padding(16.dp),
+                remaining = if (state.isOver) totals.over else totals.remaining,
+                modifier = Modifier.panel(MaterialTheme.shapes.large, totals.fill, patch = LocalAppStyle.current.glass?.patch ?: Color.Unspecified)
+                    .padding(16.dp),
             )
         }
         when (state.state) {

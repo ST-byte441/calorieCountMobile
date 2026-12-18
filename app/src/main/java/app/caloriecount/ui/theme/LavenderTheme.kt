@@ -32,7 +32,7 @@ val LavenderTheme = AppTheme(
     style = AppStyle(
         background = Background(Mist),
         totals = TotalsStyle.Card(
-            fill = Fill(Button), content = Color.White, bar = Fill(Color.White), track = Color(0xFFA58BCB), over = Color(0xFFFFE3DF),
+            fill = Fill(Button), content = Color.White, remaining = Color.White, bar = Fill(Color.White), track = Color(0xFFA58BCB), over = Color(0xFFFFE3DF),
         ),
         rows = RowStyle.Cards(Color.White), amount = AmountStyle.TONAL_BUTTONS, rowAction = RowAction.MENU,
         addButton = Fill(Button), arrowButton = Color(0xFFDFD2F2), progressBar = Fill(Accent), progressTrack = Color(0xFFA58BCB),

@@ -22,6 +22,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.theme.Fill
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.panel
 
 internal data class Tab(val route: String, val label: String, @param:DrawableRes val icon: Int)
 
@@ -29,7 +32,9 @@ internal data class Tab(val route: String, val label: String, @param:DrawableRes
 @Composable
 internal fun BottomBar(tabs: List<Tab>, isSelected: (Tab) -> Boolean, onOpen: (Tab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    NavigationBar(containerColor = colors.surfaceContainer, tonalElevation = 0.dp) {
+    NavigationBar(
+        Modifier.panel(LocalAppStyle.current.barShape, Fill(colors.surfaceContainer)), containerColor = Color.Transparent, tonalElevation = 0.dp,
+    ) {
         tabs.forEach { tab ->
             val selected = isSelected(tab)
             val tint = if (selected) colors.primary else colors.onSurface
