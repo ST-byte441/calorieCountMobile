@@ -2,7 +2,6 @@ package app.caloriecount.ui.theme
 
 import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -49,17 +48,17 @@ class OtherStylesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val over = Color(0xFFFFD7D2)
-    private val testTheme = CompactModern.copy(
-        style = CompactModern.style.copy(
-            background = Brush.verticalGradient(listOf(Color(0xFFDDE4FF), Color(0xFFE9DDFB))),
+    private val testTheme = LightTheme.copy(
+        style = LightTheme.style.copy(
+            background = Background(Color(0xFFDDE4FF), listOf(Glow(Color(0xFFE9DDFB), 1f, 1f, 1f, 1f))),
             totals = TotalsStyle.Card(
-                fill = Brush.horizontalGradient(listOf(Color(0xFF7B5BB0), Color(0xFF5B2A9D))),
-                content = Color.White, bar = Color.White, track = Color(0xFFA58BCB), over = over,
+                fill = Fill(listOf(Color(0xFF7B5BB0), Color(0xFF5B2A9D))),
+                content = Color.White, bar = Fill(Color.White), track = Color(0xFFA58BCB), over = over,
             ),
             rows = RowStyle.Cards(Color.White),
             amount = AmountStyle.TONAL_BUTTONS,
             rowAction = RowAction.MENU,
-            addButton = Brush.horizontalGradient(listOf(Color(0xFF5B6CF0), Color(0xFF7A55D8))),
+            addButton = Fill(listOf(Color(0xFF5B6CF0), Color(0xFF7A55D8))),
         ),
     )
 

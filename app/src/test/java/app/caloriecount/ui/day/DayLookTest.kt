@@ -34,7 +34,7 @@ import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Serving
 import app.caloriecount.settings.Handedness
 import app.caloriecount.ui.theme.CalorieTheme
-import app.caloriecount.ui.theme.CompactModern
+import app.caloriecount.ui.theme.LightTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -233,7 +233,7 @@ class DayLookTest {
 
     @Test fun openFolderDrawsALineBesideItsFoods() {
         openDinner()
-        val line = CompactModern.style.folderLine
+        val line = LightTheme.style.folderLine
         assertEquals(line, lineColorAt(row("Ribeye")))
         assertEquals(line, lineColorAt(row("Egg")))
         assertEquals(line, lineColorAt(bounds(rule.onNodeWithContentDescription("Add food to Dinner"))))
@@ -249,7 +249,7 @@ class DayLookTest {
         val settings = container.settings
         runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.LEFT) }
         openDinner()
-        assertEquals(CompactModern.style.folderLine, lineColorAt(row("Ribeye")))
+        assertEquals(LightTheme.style.folderLine, lineColorAt(row("Ribeye")))
         val handle = bounds(rule.onNodeWithContentDescription("Reorder or group Ribeye"))
         val ribeye = row("Ribeye")
         val calories = rule.onAllNodes(hasText("100 Cal"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
@@ -290,7 +290,7 @@ class DayLookTest {
         val pixels = rule.onRoot().captureToImage().toPixelMap()
         // Below the shadow of the card that follows the finger, above the rounded corner.
         val y = (target.bottom - with(rule.density) { 20.dp.toPx() }).toInt()
-        val accent = CompactModern.colors.primary
+        val accent = LightTheme.colors.primary
         val right = target.right.toInt()
         assertTrue("outline right of the row", (right until right + 20).any { pixels[it, y] == accent })
         assertFalse("outline inside the row", (right - 6 until right).any { pixels[it, y] == accent })
@@ -310,7 +310,7 @@ class DayLookTest {
         tap("Settings")
         val button = bounds(rule.onNode(hasText("Add API key") and hasClickAction()))
         val pixels = rule.onRoot().captureToImage().toPixelMap()
-        val outline = CompactModern.colors.outline
+        val outline = LightTheme.colors.outline
         assertTrue((0..12).any { pixels[button.center.x.toInt(), button.top.toInt() + it] == outline })
     }
 }

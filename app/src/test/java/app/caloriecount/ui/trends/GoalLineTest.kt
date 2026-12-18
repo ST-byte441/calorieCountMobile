@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import app.caloriecount.MainActivity
 import app.caloriecount.ui.theme.CalorieTheme
-import app.caloriecount.ui.theme.CompactModern
+import app.caloriecount.ui.theme.LightTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,8 +27,8 @@ import java.time.LocalDate
 class GoalLineTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private val goalColor = CompactModern.colors.onSurfaceVariant.toArgb()
-    private val barColor = CompactModern.colors.primary.toArgb()
+    private val goalColor = LightTheme.colors.onSurfaceVariant.toArgb()
+    private val barColor = LightTheme.colors.primary.toArgb()
 
     /** Draws the chart for days that all have a 1,500 Cal bar, under [goals]. */
     private fun draw(name: String, goals: List<Int>): Bitmap {

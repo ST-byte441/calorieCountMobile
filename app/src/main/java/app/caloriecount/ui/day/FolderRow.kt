@@ -70,7 +70,7 @@ fun FolderRow(
     var menu by remember { mutableStateOf(false) }
     Surface(
         modifier.fillMaxWidth().padding(top = 8.dp),
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium, color = LocalAppStyle.current.folderHeader, contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (handleOnLeft) DragHandle(item.folder.name, handleModifier)

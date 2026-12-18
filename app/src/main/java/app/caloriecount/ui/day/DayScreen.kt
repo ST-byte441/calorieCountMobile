@@ -212,7 +212,7 @@ fun DayScreen(
                     } else ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).onGloballyPositioned(drag::onRemoveArea)
-                        .then(if (removing) Modifier else Modifier.background(LocalAppStyle.current.addButton, MaterialTheme.shapes.large)),
+                        .then(if (removing) Modifier else Modifier.background(LocalAppStyle.current.addButton.brush, MaterialTheme.shapes.large)),
                 ) { Text(if (removing) "Remove from folder" else "+ Add food", style = MaterialTheme.typography.titleMedium) }
             }
             DraggedFood(drag)

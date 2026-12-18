@@ -5,22 +5,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.ui.common.AccentOutlinedButton
+import app.caloriecount.ui.common.GoalBar
 import app.caloriecount.domain.DayState
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
 import app.caloriecount.ui.theme.TotalsStyle
 
@@ -33,14 +32,15 @@ internal fun DayTotals(state: DayUiState, onMarkFast: () -> Unit, onUndoFast: ()
         when (totals) {
             TotalsStyle.Plain -> Totals(
                 state, number = if (state.isOver) colors.error else colors.onSurface, goal = colors.onSurface,
-                bar = if (state.isOver) colors.error else colors.primary, track = LocalAppStyle.current.progressTrack,
+                bar = if (state.isOver) Fill(colors.error) else LocalAppStyle.current.progressBar,
+                track = LocalAppStyle.current.progressTrack, remaining = if (state.isOver) colors.error else colors.primary,
             )
             is TotalsStyle.Card -> Totals(
                 state, number = if (state.isOver) totals.over else totals.content, goal = totals.content,
-                bar = if (state.isOver) totals.over else totals.bar, track = totals.track,
+                bar = if (state.isOver) Fill(totals.over) else totals.bar, track = totals.track,
                 // A remaining line in the bar's color could be hard to read on the card.
                 remaining = if (state.isOver) totals.over else totals.content,
-                modifier = Modifier.background(totals.fill, MaterialTheme.shapes.large).padding(16.dp),
+                modifier = Modifier.background(totals.fill.brush, MaterialTheme.shapes.large).padding(16.dp),
             )
         }
         when (state.state) {
@@ -60,7 +60,7 @@ internal fun DayTotals(state: DayUiState, onMarkFast: () -> Unit, onUndoFast: ()
 
 @Composable
 private fun Totals(
-    state: DayUiState, number: Color, goal: Color, bar: Color, track: Color, modifier: Modifier = Modifier, remaining: Color = bar,
+    state: DayUiState, number: Color, goal: Color, bar: Fill, track: Color, remaining: Color, modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
         Text(
@@ -71,11 +71,7 @@ private fun Totals(
             "Goal: ${formatCalories(state.goal)}", Modifier.padding(top = 4.dp, bottom = 10.dp),
             style = MaterialTheme.typography.bodyLarge, color = goal,
         )
-        LinearProgressIndicator(
-            progress = { if (state.goal <= 0) 0f else (state.total.toFloat() / state.goal).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(9.dp), color = bar, trackColor = track,
-            strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
-        )
+        GoalBar(if (state.goal <= 0) 0f else (state.total.toFloat() / state.goal).coerceIn(0f, 1f), bar.brush, track)
         if (state.state != DayState.FAST) {
             Text(
                 state.remaining, Modifier.padding(top = 8.dp), color = remaining,
