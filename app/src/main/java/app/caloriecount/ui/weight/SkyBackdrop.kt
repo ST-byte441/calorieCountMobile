@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.SkyPalette
 import app.caloriecount.domain.TimeOfDay
 import app.caloriecount.domain.arcFraction
 import app.caloriecount.domain.isSunUp
@@ -60,14 +62,15 @@ fun SkyBackdrop(now: LocalDateTime, scale: () -> LayoutCoordinates?, modifier: M
     // A new Animatable when the body switches between sun and moon, so it appears in place instead of sliding back.
     val fraction = remember(sunUp) { Animatable(targetFraction) }
     LaunchedEffect(fraction, targetFraction) { fraction.animateTo(targetFraction) }
-    val sunColor by animateColorAsState(sunColor(window), label = "sunColor")
-    val glow by animateColorAsState(glowColor(window), label = "glow")
-    val top by animateColorAsState(skyPalette(window).top, label = "skyTop")
-    val bottom by animateColorAsState(skyPalette(window).bottom, label = "skyBottom")
-    val far by animateColorAsState(skyPalette(window).farHill, label = "farHill")
-    val mid by animateColorAsState(skyPalette(window).midHill, label = "midHill")
-    val near by animateColorAsState(skyPalette(window).nearHill, label = "nearHill")
-    val arc by animateColorAsState(skyPalette(window).arc, label = "arc")
+    val palette = LocalAppStyle.current.weight.skies.getValue(window)
+    val sunColor by animateColorAsState(palette.sun, label = "sunColor")
+    val glow by animateColorAsState(palette.glow, label = "glow")
+    val top by animateColorAsState(palette.top, label = "skyTop")
+    val bottom by animateColorAsState(palette.bottom, label = "skyBottom")
+    val far by animateColorAsState(palette.farHill, label = "farHill")
+    val mid by animateColorAsState(palette.midHill, label = "midHill")
+    val near by animateColorAsState(palette.nearHill, label = "nearHill")
+    val arc by animateColorAsState(palette.arc, label = "arc")
     val starAlpha by animateFloatAsState(if (window == TimeOfDay.NIGHT) 1f else 0f, label = "stars")
     val date = now.toLocalDate()
     val phase = remember(date, minute) { if (!sunUp) moonPhase(date, minute, ZoneId.systemDefault()) else null }
@@ -77,7 +80,7 @@ fun SkyBackdrop(now: LocalDateTime, scale: () -> LayoutCoordinates?, modifier: M
         modifier
             .onGloballyPositioned { own[0] = it }
             .drawBehind {
-                val sky = SkyPalette(top, bottom, far, mid, near, arc)
+                val sky = SkyPalette(top, bottom, far, mid, near, arc, sunColor, glow)
                 // Where the scale's grid is: its top-left corner and the size of one grid unit.
                 val placed = scale()
                 val mine = own[0]
@@ -107,10 +110,10 @@ fun SkyBackdrop(now: LocalDateTime, scale: () -> LayoutCoordinates?, modifier: M
                 clipRect(bottom = horizon) {
                     if (sunUp) {
                         val reach = if (window == TimeOfDay.MIDDAY) 9f else 6f
-                        drawGlow(center, SUN_R * reach * u, glow.copy(alpha = 0.9f))
+                        drawGlow(center, SUN_R * reach * u, glow.copy(alpha = glow.alpha * 0.9f))
                         drawSun(center, SUN_R * u, sunColor)
                     } else if (phase != null) {
-                        drawGlow(center, MOON_R * 3.5f * u, glow.copy(alpha = 0.9f))
+                        drawGlow(center, MOON_R * 3.5f * u, glow.copy(alpha = glow.alpha * 0.9f))
                         drawMoon(center, MOON_R * u, phase)
                     }
                 }

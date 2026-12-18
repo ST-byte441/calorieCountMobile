@@ -30,10 +30,10 @@ internal data class Tab(val route: String, val label: String, @param:DrawableRes
 
 /** Material's own item highlights only the icon; here the highlight holds the icon and its label. */
 @Composable
-internal fun BottomBar(tabs: List<Tab>, isSelected: (Tab) -> Boolean, onOpen: (Tab) -> Unit) {
+internal fun BottomBar(tabs: List<Tab>, isSelected: (Tab) -> Boolean, onOpen: (Tab) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     NavigationBar(
-        Modifier.panel(LocalAppStyle.current.barShape, Fill(colors.surfaceContainer)), containerColor = Color.Transparent, tonalElevation = 0.dp,
+        modifier.panel(LocalAppStyle.current.barShape, Fill(colors.surfaceContainer)), containerColor = Color.Transparent, tonalElevation = 0.dp,
     ) {
         tabs.forEach { tab ->
             val selected = isSelected(tab)

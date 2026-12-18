@@ -85,6 +85,29 @@ class ThemeContrastTest {
         r.assertAll()
     }
 
+    @Test fun skyTextIsReadable() {
+        val r = Readable()
+        for ((name, theme) in allThemes) for ((time, sky) in theme.style.weight.skies) {
+            val c = theme.colors
+            val weight = theme.style.weight
+            r.check("$name $time date", c.onSurface, sky.top)
+            r.check("$name $time text on the hills", c.onSurface, sky.nearHill)
+            for (on in listOf(sky.nearHill, sky.bottom)) r.check("$name $time caption", captionColor(c.primary, c.onSurface, sky), on)
+            for (on in listOf(sky.nearHill, sky.bottom)) {
+                val row = weight.row.compositeOver(on)
+                r.check("$name $time weigh-in", c.onSurface, row)
+                r.check("$name $time saved weigh-in", c.onSurface, weight.savedRow.compositeOver(row))
+            }
+        }
+        r.assertAll()
+    }
+
+    @Test fun lightKeepsItsCaptionColor() {
+        for ((time, sky) in LightTheme.style.weight.skies) {
+            assertEquals("$time", LightTheme.colors.primary, captionColor(LightTheme.colors.primary, LightTheme.colors.onSurface, sky))
+        }
+    }
+
     @Test fun calendarDaysLookDifferent() {
         fun distance(a: Color, b: Color) = sqrt((a.red - b.red).pow(2) + (a.green - b.green).pow(2) + (a.blue - b.blue).pow(2))
         for ((name, theme) in allThemes) {

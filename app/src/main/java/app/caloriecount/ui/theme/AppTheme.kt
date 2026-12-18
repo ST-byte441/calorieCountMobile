@@ -58,6 +58,7 @@ data class AppStyle(
     val glass: Glass? = null,
     /** The bottom bar's outline. */
     val barShape: Shape = RectangleShape,
+    val weight: WeightStyle,
 )
 
 /** The day's total, goal and progress bar. */

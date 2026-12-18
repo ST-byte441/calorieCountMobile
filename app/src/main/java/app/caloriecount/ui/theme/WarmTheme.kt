@@ -2,6 +2,7 @@ package app.caloriecount.ui.theme
 
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import app.caloriecount.domain.TimeOfDay
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -46,6 +47,30 @@ private val SerifHeadings = FigtreeTypography.run {
     fun TextStyle.serif() = copy(fontFamily = serif(fontSize.value), fontWeight = FontWeight.Bold)
     copy(headlineMedium = headlineMedium.serif(), titleLarge = titleLarge.serif())
 }
+/** Apricot, cream, taupe, terracotta and cocoa. */
+private val BrownSkies: Map<TimeOfDay, SkyPalette> = mapOf(
+    TimeOfDay.SUNRISE to SkyPalette(
+        Color(0xFFF8D3B0), Color(0xFFFDF0E2), Color(0xFFF3C9A6), Color(0xFFEBBB98), Color(0xFFF3D6BE),
+        Color(0xFFB98463), sun = Color(0xFFF5A83C), glow = Color(0xFFFFE6B0),
+    ),
+    TimeOfDay.MIDDAY to SkyPalette(
+        Color(0xFFFAE8C4), Color(0xFFFDF5E8), Color(0xFFF0DDB8), Color(0xFFE6CDA6), Color(0xFFF0DFC6),
+        Color(0xFFB8986A), sun = Color(0xFFF0B93A), glow = Color(0xFFFFF8DE),
+    ),
+    TimeOfDay.AFTERNOON to SkyPalette(
+        Color(0xFFE9DCCB), Color(0xFFFAF3EA), Color(0xFFDDCBB5), Color(0xFFD0BAA1), Color(0xFFE2D3C1),
+        Color(0xFFA0856B), sun = Color(0xFFE9AC3C), glow = Color(0xFFF2F3FF),
+    ),
+    TimeOfDay.SUNSET to SkyPalette(
+        Color(0xFFEDBBA0), Color(0xFFFAE6DA), Color(0xFFE2A68C), Color(0xFFD39479), Color(0xFFE8C0AB),
+        Color(0xFFA9694F), sun = Color(0xFFC93F2C), glow = Color(0xFFFFE3DC),
+    ),
+    TimeOfDay.NIGHT to SkyPalette(
+        Color(0xFFC9AE9C), Color(0xFFEFE2D8), Color(0xFFBC9D89), Color(0xFFAC8B77), Color(0xFFD0B8A8),
+        Color(0xFF866653), sun = Color(0xFFF0B93A), glow = Color(0xFFF4DEFD),
+    ),
+)
+
 /** Cream and brown, with serif headings. Over goal is a brighter red and fast days are green, to stand apart from the brown. */
 val WarmTheme = AppTheme(
     colors = colors, typography = SerifHeadings, shapes = AppShapes,
@@ -54,5 +79,9 @@ val WarmTheme = AppTheme(
         amount = AmountStyle.TONAL_BUTTONS, rowAction = RowAction.MENU,
         addButton = Fill(Button), arrowButton = Color(0xFFF3E6D8), progressBar = Fill(Accent), progressTrack = Color(0xFFECDCCF),
         folderHeader = Color(0xFFF3E4D5), folderLine = Color(0xFFCFA58C),
+        weight = WeightStyle(
+            BrownSkies, ScaleStyle(Color(0xFFFFFFFF), Color(0xFF8A5A44), Color(0xFFE6CDB8), Color(0xFF21182E)),
+            row = Color.White.copy(alpha = 0.72f), savedRow = Color(0xFFD7F0DE),
+        ),
     ),
 )

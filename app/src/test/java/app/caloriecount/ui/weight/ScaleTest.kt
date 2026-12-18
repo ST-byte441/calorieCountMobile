@@ -1,6 +1,7 @@
 package app.caloriecount.ui.weight
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +28,17 @@ import androidx.compose.ui.test.performClick
 import app.caloriecount.MainActivity
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.TimeOfDay
+import app.caloriecount.ui.theme.CalorieTheme
+import app.caloriecount.ui.theme.DarkTheme
+import app.caloriecount.ui.theme.DaySun
+import app.caloriecount.ui.theme.LavenderTheme
+import app.caloriecount.ui.theme.LightTheme
+import app.caloriecount.ui.theme.PastelSkies
+import app.caloriecount.ui.theme.ScaleStyle
+import app.caloriecount.ui.theme.SkyPalette
+import app.caloriecount.ui.theme.SunriseSun
+import app.caloriecount.ui.theme.SunsetSun
+import app.caloriecount.ui.theme.WarmTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -132,10 +144,47 @@ class ScaleTest {
         )
         for ((window, hour) in hours) {
             val c = skyTop(day.atTime(hour, 0))
-            assertTrue("$window sky $c", near(c, skyPalette(window).top))
+            assertTrue("$window sky $c", near(c, PastelSkies.getValue(window).top))
         }
-        val tops = TimeOfDay.entries.map { skyPalette(it).top }
+        val tops = TimeOfDay.entries.map { PastelSkies.getValue(it).top }
         for (i in tops.indices) for (j in i + 1 until tops.size) assertTrue("skies $i and $j", !near(tops[i], tops[j]))
+    }
+
+    /** Light's skies, as they were before there were themes. */
+    @Test fun lightSkiesAreUnchanged() {
+        fun sky(vararg c: Long) = SkyPalette(Color(c[0]), Color(c[1]), Color(c[2]), Color(c[3]), Color(c[4]), Color(c[5]), Color(c[6]), Color(c[7]))
+        val before = mapOf(
+            TimeOfDay.SUNRISE to sky(0xFFFEDCBE, 0xFFFEF0F3, 0xFFFEDCC0, 0xFFFDD0BC, 0xFFFEDFCF, 0xFFD7B09E, 0xFFFFC94A, 0xFFFFE6B0),
+            TimeOfDay.MIDDAY to sky(0xFFFDEFC6, 0xFFFAEEF6, 0xFFF6E4CC, 0xFFF1DCCB, 0xFFF3E3DA, 0xFFCDB695, 0xFFF6C443, 0xFFFFF8DE),
+            TimeOfDay.AFTERNOON to sky(0xFFD2D8FB, 0xFFECEBFD, 0xFFCDD3F8, 0xFFC3CAF5, 0xFFC9CFF6, 0xFF9EA5DA, 0xFFF6C443, 0xFFF2F3FF),
+            TimeOfDay.SUNSET to sky(0xFFF6CAE2, 0xFFF7E6F8, 0xFFEDC6E2, 0xFFE1BEE9, 0xFFE5C4EB, 0xFFC691B7, 0xFFD9433A, 0xFFFFE3DC),
+            TimeOfDay.NIGHT to sky(0xFFBBA8EE, 0xFFEEE4FD, 0xFFC3B0EF, 0xFFB5A4EA, 0xFFC9B8F1, 0xFF8F7BCB, 0xFFF6C443, 0xFFF4DEFD),
+        )
+        assertEquals(before, LightTheme.style.weight.skies)
+        assertEquals(ScaleStyle(Color(0xFFE8DEF8), Color(0xFFB9A8D8), Color(0xFFD6C8EF), Color(0xFF21182E)), LightTheme.style.weight.scale)
+    }
+
+    @Test fun eachThemeHasItsOwnSkyAndScale() {
+        for (theme in listOf(DarkTheme, WarmTheme, LavenderTheme)) {
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    CalorieTheme(theme) {
+                        Box(Modifier.size(280.dp, 300.dp).testTag("sky")) {
+                            SkyBackdrop(day.atTime(17, 0), scale = { null }, modifier = Modifier.matchParentSize())
+                            Scale(null, flash = false, onClick = {})
+                        }
+                    }
+                }
+            }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(2_000) // the sky fades between themes
+            val px = rule.onNodeWithTag("sky").captureToImage().toPixelMap()
+            fun at(x: Int, y: Int) = px[px.width * x / 280, px.width * y / 280]
+            val style = theme.style.weight
+            assertTrue("sky ${at(210, 2)}", near(at(210, 2), style.skies.getValue(TimeOfDay.SUNSET).top))
+            assertTrue("scale ${at(140, 200)}", near(at(140, 200), style.scale.platform))
+            assertTrue("foot pad ${at(106, 200)}", near(at(106, 200), style.scale.footPad))
+        }
     }
 
     @Test fun captionIsInsideTheCard() {

@@ -38,12 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.ui.format.formatWeight
+import app.caloriecount.ui.theme.Fill
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.panel
 import java.util.Locale
 
-private val Platform = Color(0xFFE8DEF8)
-private val PlatformEdge = Color(0xFFB9A8D8)
-private val FootPad = Color(0xFFD6C8EF)
-private val LcdBackground = Color(0xFF21182E)
+/** The display glows the same green in every theme. */
 private val LcdDigits = Color(0xFFB6F5C2)
 
 // The scale is drawn on a grid 280 wide and 252 high, with its caption underneath. The sky behind it (SkyBackdrop) uses
@@ -58,13 +58,18 @@ private const val PLATFORM_Y = 92f
  * [flash] tints the display "saved" green. The sky and the sun or moon behind it are drawn by [SkyBackdrop].
  */
 @Composable
-fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Scale(
+    shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+    caption: Color = MaterialTheme.colorScheme.primary,
+) {
+    val style = LocalAppStyle.current.weight.scale
+    val glass = LocalAppStyle.current.glass
     val target = shown?.weightLb?.toFloat()
     // Keep the last weight so a blank day doesn't make the next weight count up from zero.
     val held = remember { floatArrayOf(target ?: 0f) }
     if (target != null) held[0] = target
     val animatedWeight by animateFloatAsState(held[0], label = "weight")
-    val lcd by animateColorAsState(if (flash) SavedGreen else LcdBackground, label = "lcd")
+    val lcd by animateColorAsState(if (flash) SavedGreen else style.display, label = "lcd")
     val digits by animateColorAsState(if (flash) Color.White else LcdDigits, label = "digits")
 
     val description = if (shown == null) "Scale, no weigh-in. Tap to log"
@@ -78,17 +83,24 @@ fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modi
     Column(modifier.widthIn(max = 320.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(GRID_W / GRID_H)) {
             val unit = maxWidth / GRID_W
+            if (glass != null) {
+                Box(
+                    Modifier.offset(unit * PLATFORM_X, unit * PLATFORM_Y).size(unit * 160, unit * 150)
+                        .panel(RoundedCornerShape(unit * 28), Fill(style.platform)),
+                )
+            }
             Canvas(Modifier.fillMaxSize()) {
                 val u = size.width / GRID_W
                 val origin = Offset(PLATFORM_X * u, PLATFORM_Y * u)
-                drawRoundRect(Platform, origin, Size(160f * u, 150f * u), CornerRadius(28f * u))
-                drawRoundRect(
-                    PlatformEdge, origin, Size(160f * u, 150f * u), CornerRadius(28f * u),
-                    style = Stroke(2f * u),
-                )
+                if (glass == null) {
+                    drawRoundRect(style.platform, origin, Size(160f * u, 150f * u), CornerRadius(28f * u))
+                    drawRoundRect(style.edge, origin, Size(160f * u, 150f * u), CornerRadius(28f * u), style = Stroke(2f * u))
+                }
                 drawRoundRect(lcd, origin + Offset(30f * u, 18f * u), Size(100f * u, 40f * u), CornerRadius(9f * u))
                 for (x in listOf(26f, 94f)) {
-                    drawRoundRect(FootPad, origin + Offset(x * u, 72f * u), Size(40f * u, 66f * u), CornerRadius(19f * u))
+                    val pad = origin + Offset(x * u, 72f * u)
+                    drawRoundRect(style.footPad, pad, Size(40f * u, 66f * u), CornerRadius(19f * u))
+                    if (glass != null) drawRoundRect(glass.rim, pad, Size(40f * u, 66f * u), CornerRadius(19f * u), style = Stroke(1.2f * u))
                 }
             }
             // The platform is the button, so its ripple follows the platform's shape and the sky stays inert.
@@ -134,7 +146,7 @@ fun Scale(shown: WeightLog?, flash: Boolean, onClick: () -> Unit, modifier: Modi
         Text(
             "Tap the scale to log",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = caption,
             modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
         )
     }

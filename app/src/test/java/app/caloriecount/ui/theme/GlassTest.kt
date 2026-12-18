@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.caloriecount.CalorieApp
@@ -109,6 +110,19 @@ class GlassTest {
             .single { it.center.y in row("Coffee").top..row("Coffee").bottom }
         val cardsEdge = rule.onRoot().fetchSemanticsNode().boundsInRoot.right - dp(20)
         assertTrue("${calories.right} of $cardsEdge", calories.right <= cardsEdge - dp(8))
+    }
+
+    /** The sky stops at the bar, so the bar has to show the sky's color around its rounded corners. */
+    @Test fun barSitsOnTheWeightSky() {
+        show("Coffee")
+        rule.onNode(hasText("Weight") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(2_000)
+        val bar = rule.onNode(hasText("Weight") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val bottoms = GlassTheme.style.weight.skies.values.map { it.bottom }
+        val corner = pixels()[0, (bar.top - dp(9)).toInt()]
+        // The bar's shadow falls here too, so the color is close rather than equal.
+        assertTrue("$corner", bottoms.any { kotlin.math.abs(it.red - corner.red) + kotlin.math.abs(it.green - corner.green) + kotlin.math.abs(it.blue - corner.blue) < 0.12f })
     }
 
     @Test fun textOnGlassIsReadable() {

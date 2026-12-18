@@ -85,5 +85,9 @@ val LightTheme = AppTheme(
         progressTrack = Color(0xFFE8E0F3),
         folderHeader = SoftPurple,
         folderLine = Color(0xFFB79BE0),
+        weight = WeightStyle(
+            PastelSkies, ScaleStyle(Color(0xFFE8DEF8), Color(0xFFB9A8D8), Color(0xFFD6C8EF), Color(0xFF21182E)),
+            row = Paper.copy(alpha = 0.78f), savedRow = Color(0xFFD7F0DE),
+        ),
     ),
 )

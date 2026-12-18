@@ -37,5 +37,9 @@ val LavenderTheme = AppTheme(
         rows = RowStyle.Cards(Color.White), amount = AmountStyle.TONAL_BUTTONS, rowAction = RowAction.MENU,
         addButton = Fill(Button), arrowButton = Color(0xFFDFD2F2), progressBar = Fill(Accent), progressTrack = Color(0xFFA58BCB),
         folderHeader = Color(0xFFDFD0F5), folderLine = Color(0xFFA98AD6),
+        weight = WeightStyle(
+            PastelSkies, ScaleStyle(Color(0xFFE3D4F7), Color(0xFFA98AD6), Color(0xFFCDB8EC), Color(0xFF21182E)),
+            row = Color.White.copy(alpha = 0.72f), savedRow = Color(0xFFD7F0DE),
+        ),
     ),
 )

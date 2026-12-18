@@ -53,5 +53,9 @@ val GlassTheme = AppTheme(
             rim = Color.White.copy(alpha = 0.95f), shadow = Color(0x2E6052BE), folderTint = Color(0xFFD2CAFF), patch = Color(0x99C4B2FC),
         ),
         barShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        weight = WeightStyle(
+            PastelSkies, ScaleStyle(Clear, Color.White, Color.White.copy(alpha = 0.55f), Color(0xFF2A2358)),
+            row = Clear, savedRow = Color(0xFFD7F0DE),
+        ),
     ),
 )
