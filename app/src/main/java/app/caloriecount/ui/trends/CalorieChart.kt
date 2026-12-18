@@ -17,19 +17,17 @@ import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.columnSeries
-import com.patrykandpatrick.vico.compose.cartesian.data.lineSeries
 import com.patrykandpatrick.vico.compose.cartesian.layer.ColumnCartesianLayer
-import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
-import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
-import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarker
 import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerController
 import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerVisibilityListener
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.common.Fill
+import com.patrykandpatrick.vico.compose.common.DashedShape
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
@@ -50,9 +48,15 @@ private class DrawnBars(val bars: List<CalorieBar>, val fastMark: Double)
 
 private val drawnBarsKey = ExtraStore.Key<DrawnBars>()
 
+/** Keeps room for the goal when it's above every bar. */
+private val goalInRange = object : CartesianLayerRangeProvider {
+    override fun getMaxY(minY: Double, maxY: Double, extraStore: ExtraStore): Double =
+        maxOf(maxY, extraStore.getOrNull(drawnBarsKey)?.bars?.maxOfOrNull { it.goal }?.toDouble() ?: 0.0, 1.0)
+}
+
 /**
  * Calorie bars (one stacked series per [BarKind] so each kind gets its own color) plus a dashed
- * per-day goal line. Tapping a bar calls [onDayClick] with that day's date.
+ * per-day goal line ([GoalLine]). Tapping a bar calls [onDayClick] with that day's date.
  */
 @Composable
 fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
@@ -72,7 +76,6 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
                 series(bars.map { if (it.kind == BarKind.FAST) fastMark else 0.0 })
                 series(bars.map { if (it.kind == BarKind.MISSING) missingMark else 0.0 })
             }
-            lineSeries { series(bars.map { it.goal }) }
             extras { it[drawnBarsKey] = DrawnBars(bars, fastMark) }
         }
     }
@@ -90,15 +93,14 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
         dataLabelValueFormatter = CartesianValueFormatter { context, value, _ ->
             if (value == context.model.extraStore.getOrNull(drawnBarsKey)?.fastMark) "F" else ""
         },
+        rangeProvider = goalInRange,
     )
-    val goalLayer = rememberLineCartesianLayer(
-        lineProvider = LineCartesianLayer.LineProvider.series(
-            LineCartesianLayer.rememberLine(
-                fill = LineCartesianLayer.LineFill.single(Fill(colors.onSurfaceVariant)),
-                stroke = LineCartesianLayer.LineStroke.Dashed(thickness = 1.5.dp, dashLength = 6.dp, gapLength = 4.dp),
-            ),
-        ),
+    val goalComponent = rememberLineComponent(
+        fill = Fill(colors.onSurfaceVariant), thickness = 1.5.dp, shape = DashedShape(dashLength = 6.dp, gapLength = 4.dp),
     )
+    val decorations = remember(goalComponent) {
+        listOf(GoalLine(goalComponent) { extras -> extras.getOrNull(drawnBarsKey)?.bars.orEmpty().map { it.goal } })
+    }
 
     val labelFormatter = CartesianValueFormatter { context, x, _ ->
         val drawn = context.model.extraStore.getOrNull(drawnBarsKey)?.bars.orEmpty()
@@ -125,7 +127,6 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
 
     val chart = rememberCartesianChart(
         columnLayer,
-        goalLayer,
         startAxis = VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal(0)),
         bottomAxis = HorizontalAxis.rememberBottom(
             valueFormatter = labelFormatter,
@@ -136,6 +137,7 @@ fun CalorieChart(bars: List<CalorieBar>, onDayClick: (LocalDate) -> Unit, modifi
                 },
             ),
         ),
+        decorations = decorations,
         marker = marker,
         markerVisibilityListener = listener,
         markerController = CartesianMarkerController.rememberToggleOnTap(),
