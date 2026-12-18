@@ -4,11 +4,11 @@ import android.content.ActivityNotFoundException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.caloriecount.ui.nav.AppNav
+import app.caloriecount.ui.theme.CalorieTheme
 import app.caloriecount.update.UpdateState
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme { AppNav() }
+            CalorieTheme { AppNav() }
         }
         lifecycleScope.launch {
             // Android blocks starting its install prompt from the background, so wait until the app is in front.

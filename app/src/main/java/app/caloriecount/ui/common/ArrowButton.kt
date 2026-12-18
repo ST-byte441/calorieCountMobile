@@ -4,10 +4,13 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.theme.LocalAppStyle
 
 /** Steps through days, months or periods, or an amount. [description] is what screen readers say. */
 @Composable
@@ -18,7 +21,12 @@ fun ArrowButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp)) {
+    FilledTonalIconButton(
+        onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = LocalAppStyle.current.arrowButton, contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
         Icon(painterResource(icon), contentDescription = description)
     }
 }

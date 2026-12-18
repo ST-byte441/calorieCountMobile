@@ -1,7 +1,14 @@
 package app.caloriecount.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -11,7 +18,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import app.caloriecount.MainActivity
+import app.caloriecount.ui.theme.CompactModern
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,5 +89,22 @@ class TabNavUiTest {
     @Test fun todayHasNoBackArrow() {
         awaitDay()
         rule.onNode(hasContentDescription("Back")).assertDoesNotExist()
+    }
+
+    @Test fun tabsAreTabsForScreenReaders() {
+        awaitDay()
+        val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (label in listOf("Today", "Trends", "Weight", "Settings")) {
+            val tab = rule.onNode(hasText(label) and hasClickAction() and isTab).assertHeightIsAtLeast(48.dp)
+            if (label == "Today") tab.assertIsSelected() else tab.assertIsNotSelected()
+        }
+    }
+
+    /** The highlight covers the icon and the label, not only the icon. */
+    @Test fun highlightCoversTheSelectedTabsLabel() {
+        awaitDay()
+        val label = rule.onNode(hasText("Today") and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        assertEquals(CompactModern.colors.secondaryContainer, pixels[label.left.toInt() - 4, label.center.y.toInt()])
     }
 }
