@@ -3,6 +3,7 @@ package app.caloriecount.ui.day
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
@@ -26,22 +27,40 @@ import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.serving
 import app.caloriecount.domain.formatAmount
+import app.caloriecount.ui.common.ArrowButton
+import app.caloriecount.ui.theme.AmountStyle
+import app.caloriecount.ui.theme.LocalAppStyle
 
 /** How much of the food was eaten, with buttons for one less and one more. */
 @Composable
 internal fun AmountControl(entry: FoodEntry, onChange: (Int) -> Unit) {
-    Row(
-        // Takes the taps its buttons don't, such as on a disabled one; the row behind would open the edit dialog.
-        Modifier.pointerInput(Unit) { detectTapGestures {} }.pillOutline(MaterialTheme.colorScheme.outline),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PillButton(R.drawable.ic_remove, "One less ${entry.name}", enabled = entry.serving.step(-1) != null) { onChange(-1) }
-        Text(
-            formatAmount(entry.amount), Modifier.widthIn(min = 28.dp), style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, maxLines = 1,
-        )
-        PillButton(R.drawable.ic_add, "One more ${entry.name}", enabled = entry.serving.step(1) != null) { onChange(1) }
+    val less = "One less ${entry.name}"
+    val more = "One more ${entry.name}"
+    val canLess = entry.serving.step(-1) != null
+    val canMore = entry.serving.step(1) != null
+    // Takes the taps its buttons don't, such as on a disabled one; the row behind would open the edit dialog.
+    val ownTaps = Modifier.pointerInput(Unit) { detectTapGestures {} }
+    when (LocalAppStyle.current.amount) {
+        AmountStyle.OUTLINED_PILL -> Row(ownTaps.pillOutline(MaterialTheme.colorScheme.outline), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(R.drawable.ic_remove, less, canLess) { onChange(-1) }
+            Amount(entry, Modifier.widthIn(min = 28.dp))
+            PillButton(R.drawable.ic_add, more, canMore) { onChange(1) }
+        }
+        AmountStyle.TONAL_BUTTONS -> Row(ownTaps, verticalAlignment = Alignment.CenterVertically) {
+            val container = MaterialTheme.colorScheme.secondaryContainer
+            ArrowButton(R.drawable.ic_remove, less, { onChange(-1) }, enabled = canLess, container = container)
+            Amount(entry, Modifier.widthIn(min = 40.dp).padding(horizontal = 4.dp))
+            ArrowButton(R.drawable.ic_add, more, { onChange(1) }, enabled = canMore, container = container)
+        }
     }
+}
+
+@Composable
+private fun Amount(entry: FoodEntry, modifier: Modifier) {
+    Text(
+        formatAmount(entry.amount), modifier, style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, maxLines = 1,
+    )
 }
 
 @Composable

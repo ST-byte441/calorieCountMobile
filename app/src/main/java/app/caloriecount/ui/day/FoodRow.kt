@@ -1,21 +1,30 @@
 package app.caloriecount.ui.day
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -25,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.RowAction
+import app.caloriecount.ui.theme.RowStyle
 
 @Composable
 fun FoodRow(
@@ -43,8 +55,13 @@ fun FoodRow(
     handleOnLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val rows = LocalAppStyle.current.rows
+    val surface = when (rows) {
+        RowStyle.Divided -> Modifier
+        is RowStyle.Cards -> Modifier.padding(bottom = 6.dp).clip(MaterialTheme.shapes.medium).background(rows.fill)
+    }
     Column(
-        modifier.fillMaxWidth().clickable(onClick = onEdit)
+        modifier.fillMaxWidth().then(surface).clickable(onClick = onEdit)
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
     ) {
         Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -60,15 +77,36 @@ fun FoodRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AmountControl(entry, onChangeAmount)
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                            Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                        when (LocalAppStyle.current.rowAction) {
+                            RowAction.TRASH -> IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                            }
+                            RowAction.MENU -> FoodMenu(entry.name, onEdit, onMove, onDelete)
                         }
                     }
                 }
             }
             if (!handleOnLeft) DragHandle(entry.name, handleModifier)
         }
-        HorizontalDivider()
+        when (rows) {
+            RowStyle.Divided -> HorizontalDivider()
+            is RowStyle.Cards -> Unit
+        }
+    }
+}
+
+@Composable
+private fun FoodMenu(name: String, onEdit: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Options for $name")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf("Edit" to onEdit, "Move to folder" to onMove, "Delete" to onDelete).forEach { (label, action) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
+            }
+        }
     }
 }
 

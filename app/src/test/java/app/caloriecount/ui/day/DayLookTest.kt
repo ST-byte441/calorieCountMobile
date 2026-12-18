@@ -125,8 +125,8 @@ class DayLookTest {
 
     private fun assertNotCutOff(text: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
-            .config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val getLayout = rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!
+        assertTrue(getLayout(layouts))
         // Not hasVisualOverflow: it compares against the width offered, so it's true for any text that fits with room to spare.
         val l = layouts.single()
         val widest = (0 until l.lineCount).maxOf { l.getLineRight(it) }
