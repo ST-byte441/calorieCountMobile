@@ -102,14 +102,16 @@ fun DayScreen(
         viewModel.orderMessages.collect { m -> offerUndo(m.text) { viewModel.undoSort(m.before, m.date) } }
     }
 
-    val foodRow: @Composable (FoodEntry, Modifier) -> Unit = { e, rowModifier ->
+    val foodRow: @Composable (FoodEntry, inFolder: Boolean) -> Unit = { e, inFolder ->
         FoodRow(
             e, tagEmoji = s.tags.firstOrNull { it.id == e.tagId }?.emoji, onEdit = { editing = e }, onChangeAmount = { viewModel.changeAmount(e, it) },
             onDelete = { viewModel.delete(e); offerUndo("Deleted") { viewModel.undoDelete() } },
             onMove = { moving = e }, onMoveBy = { viewModel.moveBy(ItemRef.Food(e.id), it) },
             handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)), handleOnLeft = handleOnLeft,
-            modifier = rowModifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
-                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f),
+            // The drop marks come first, so they cover the whole row and not only its indented part.
+            modifier = Modifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
+                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f)
+                .then(if (inFolder) Modifier.insideFolder() else Modifier),
         )
     }
 
@@ -162,7 +164,7 @@ fun DayScreen(
                     }
                     s.items.forEach { item ->
                         when (item) {
-                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, Modifier) }
+                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, false) }
                             is DayItem.Folder -> {
                                 val folder = item.folder
                                 val open = folder.id in openFolders
@@ -179,13 +181,12 @@ fun DayScreen(
                                     )
                                 }
                                 if (open) {
-                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, Modifier.padding(start = 16.dp)) }
+                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, true) }
                                     item(key = addKey(folder.id)) {
-                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id))) {
+                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id)).padding(bottom = 8.dp).insideFolder()) {
                                             TextButton(
                                                 onClick = { addingTo = folder.id; showAdd = true },
-                                                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                                                    .semantics { contentDescription = "Add food to ${folder.name}" },
+                                                modifier = Modifier.semantics { contentDescription = "Add food to ${folder.name}" },
                                             ) { Text("+ Add food") }
                                         }
                                     }

@@ -21,6 +21,7 @@ import app.caloriecount.settings.Handedness
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,6 +41,12 @@ class HandednessUiTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val container get() = (rule.activity.application as CalorieApp).container
+
+    /** The settings file outlives each test, so the next one would start left-handed. */
+    @After fun backToRightHanded() {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.RIGHT) }
+    }
 
     /** Salad on its own, and Ribeye in the folder Dinner. */
     private fun seed() {

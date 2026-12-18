@@ -1,17 +1,21 @@
 package app.caloriecount.ui.day
 
 import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -24,12 +28,16 @@ import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayState
 import app.caloriecount.domain.Serving
+import app.caloriecount.settings.Handedness
 import app.caloriecount.ui.theme.CalorieTheme
+import app.caloriecount.ui.theme.CompactModern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +57,12 @@ class DayLookTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val container get() = (rule.activity.application as CalorieApp).container
+
+    /** The settings file outlives each test, so the next one would start left-handed. */
+    @After fun backToRightHanded() {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.RIGHT) }
+    }
     private val today = LocalDate.now()
 
     private fun log(name: String, serving: Serving = Serving(5)) {
@@ -112,7 +126,7 @@ class DayLookTest {
     private fun assertNotCutOff(text: String) {
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
-            .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            .config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
         // Not hasVisualOverflow: it compares against the width offered, so it's true for any text that fits with room to spare.
         val l = layouts.single()
         val widest = (0 until l.lineCount).maxOf { l.getLineRight(it) }
@@ -189,5 +203,54 @@ class DayLookTest {
         fun text(t: String) = bounds(rule.onNode(hasText(t) and !hasClickAction(), useUnmergedTree = true))
         assertTrue("the name is right of the emoji", text("Latte").left >= text("☕").right)
         assertEquals("no gap without an emoji", text("☕").left, text("Toast").left, 1f)
+    }
+
+    /** Ribeye and Egg in the open folder Dinner, and Salad outside it. */
+    private fun openDinner() {
+        val c = container
+        runBlocking(Dispatchers.IO) {
+            val rows = c.days.addEntries(today, listOf("Ribeye", "Egg", "Salad").map { NewEntry(it, 100) }, EntrySource.MANUAL)
+            c.folders.create("Dinner", rows.filter { it.name != "Salad" }.map { it.id })
+        }
+        await("Dinner")
+        tap("Dinner")
+        await("Ribeye")
+        rule.waitForIdle()
+    }
+
+    private fun row(text: String) = bounds(rule.onNode(hasText(text) and hasClickAction()))
+    private fun label(text: String) = bounds(rule.onNode(hasText(text) and !hasClickAction(), useUnmergedTree = true))
+
+    /** The color where the folder line is drawn, at the height of [rowBounds]. */
+    private fun lineColorAt(rowBounds: Rect): Color {
+        val x = with(rule.density) { (20 + 12).dp.toPx() }
+        return rule.onRoot().captureToImage().toPixelMap()[x.toInt(), rowBounds.center.y.toInt()]
+    }
+
+    @Test fun openFolderDrawsALineBesideItsFoods() {
+        openDinner()
+        val line = CompactModern.style.folderLine
+        assertEquals(line, lineColorAt(row("Ribeye")))
+        assertEquals(line, lineColorAt(row("Egg")))
+        assertEquals(line, lineColorAt(bounds(rule.onNodeWithContentDescription("Add food to Dinner"))))
+        assertNotEquals(line, lineColorAt(row("Salad")))
+    }
+
+    @Test fun foodsInAFolderAreIndented() {
+        openDinner()
+        assertTrue(label("Ribeye").left >= label("Salad").left + with(rule.density) { 16.dp.toPx() })
+    }
+
+    @Test fun leftHandedOpenFolder() {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.LEFT) }
+        openDinner()
+        assertEquals(CompactModern.style.folderLine, lineColorAt(row("Ribeye")))
+        val handle = bounds(rule.onNodeWithContentDescription("Reorder or group Ribeye"))
+        val ribeye = row("Ribeye")
+        val calories = rule.onAllNodes(hasText("100 Cal"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+            .single { it.center.y in ribeye.top..ribeye.bottom }
+        assertTrue("the handle is right of the calories", handle.left >= calories.right)
+        assertTrue("the handle is on the screen", handle.right <= bounds(rule.onRoot()).right)
     }
 }
