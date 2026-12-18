@@ -48,7 +48,8 @@ private val Figtree = FontFamily(
 )
 
 private val typography = Typography().run {
-    fun TextStyle.figtree() = copy(fontFamily = Figtree)
+    // Material spaces letters for Roboto; Figtree is already wide enough.
+    fun TextStyle.figtree() = copy(fontFamily = Figtree, letterSpacing = 0.sp)
     Typography(
         displayLarge = displayLarge.figtree(), displayMedium = displayMedium.figtree(), displaySmall = displaySmall.figtree(),
         headlineLarge = headlineLarge.figtree(),

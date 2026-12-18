@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,7 +80,10 @@ fun FoodRow(
                         Spacer(Modifier.weight(1f))
                         when (LocalAppStyle.current.rowAction) {
                             RowAction.TRASH -> IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                                // At the end of its touch area, so it lines up with the calories above.
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete ${entry.name}", Modifier.size(22.dp))
+                                }
                             }
                             RowAction.MENU -> FoodMenu(entry.name, onEdit, onMove, onDelete)
                         }
