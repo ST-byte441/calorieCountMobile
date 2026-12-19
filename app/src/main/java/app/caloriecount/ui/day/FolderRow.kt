@@ -13,7 +13,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.domain.DayItem
 import app.caloriecount.ui.format.formatCalories
+import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.panel
 
 /**
  * Marks a row as one of an open folder's: a line down its left side, which joins up with the rows above and below, and the
@@ -68,9 +70,10 @@ fun FolderRow(
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Surface(
-        modifier.fillMaxWidth().padding(top = 8.dp),
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+    val style = LocalAppStyle.current
+    Box(
+        modifier.fillMaxWidth().padding(top = 8.dp)
+            .panel(MaterialTheme.shapes.medium, Fill(style.folderHeader), tint = style.glass?.folderTint ?: Color.Unspecified),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (handleOnLeft) DragHandle(item.folder.name, handleModifier)

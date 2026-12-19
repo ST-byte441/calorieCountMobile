@@ -151,6 +151,10 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
+        Text("Theme", style = MaterialTheme.typography.titleMedium)
+        ThemePicker(settings.theme, onPick = vm::setTheme)
+
+        HorizontalDivider()
         Text("Handedness", style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             listOf(Handedness.RIGHT to "Right-handed", Handedness.LEFT to "Left-handed").forEach { (h, label) ->

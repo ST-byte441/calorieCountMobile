@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -45,6 +44,8 @@ import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatDayHeader
 import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.fade
+import app.caloriecount.ui.theme.gloss
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,7 +115,7 @@ fun DayScreen(
             handleModifier = Modifier.dragHandle(drag, DragItem.Food(e)), handleOnLeft = handleOnLeft,
             // The drop marks come first, so they cover the whole row and not only its indented part.
             modifier = Modifier.insertLine(drag, foodKey(e.id)).dropHighlight(drag, foodKey = e.id, folderId = e.folderId)
-                .alpha(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f)
+                .fade(if ((drag.dragged as? DragItem.Food)?.entry?.id == e.id) 0.4f else 1f)
                 .then(if (inFolder) Modifier.insideFolder() else Modifier),
         )
     }
@@ -181,7 +182,7 @@ fun DayScreen(
                                         handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)), handleOnLeft = handleOnLeft,
                                         modifier = Modifier.insertLine(drag, folderKey(folder.id))
                                             .dropHighlight(drag, foodKey = null, folderId = folder.id)
-                                            .alpha(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
+                                            .fade(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
                                     )
                                 }
                                 if (open) {
@@ -212,7 +213,11 @@ fun DayScreen(
                     } else ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).onGloballyPositioned(drag::onRemoveArea)
-                        .then(if (removing) Modifier else Modifier.background(LocalAppStyle.current.addButton, MaterialTheme.shapes.large)),
+                        .then(
+                            if (removing) Modifier
+                            else Modifier.gloss(MaterialTheme.shapes.large)
+                                .background(LocalAppStyle.current.addButton.brush, MaterialTheme.shapes.large),
+                        ),
                 ) { Text(if (removing) "Remove from folder" else "+ Add food", style = MaterialTheme.typography.titleMedium) }
             }
             DraggedFood(drag)

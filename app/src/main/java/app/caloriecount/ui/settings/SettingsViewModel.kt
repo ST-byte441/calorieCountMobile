@@ -14,6 +14,7 @@ import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.AppSettings
 import app.caloriecount.settings.Handedness
 import app.caloriecount.settings.SettingsStore
+import app.caloriecount.settings.ThemeChoice
 import app.caloriecount.ui.weight.parseWeightInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -187,6 +188,8 @@ class SettingsViewModel(
     }
 
     fun setHandedness(h: Handedness) { viewModelScope.launch { settingsStore.setHandedness(h) } }
+
+    fun setTheme(choice: ThemeChoice) { viewModelScope.launch { settingsStore.setTheme(choice) } }
 
     fun setAutoBackup(on: Boolean) {
         viewModelScope.launch {

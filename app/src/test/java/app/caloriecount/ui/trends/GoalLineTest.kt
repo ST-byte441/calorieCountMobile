@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import app.caloriecount.MainActivity
 import app.caloriecount.ui.theme.CalorieTheme
-import app.caloriecount.ui.theme.CompactModern
+import app.caloriecount.ui.theme.LightTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,8 +27,8 @@ import java.time.LocalDate
 class GoalLineTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private val goalColor = CompactModern.colors.onSurfaceVariant.toArgb()
-    private val barColor = CompactModern.colors.primary.toArgb()
+    private val goalColor = LightTheme.colors.onSurfaceVariant.toArgb()
+    private val barColor = LightTheme.colors.primary.toArgb()
 
     /** Draws the chart for days that all have a 1,500 Cal bar, under [goals]. */
     private fun draw(name: String, goals: List<Int>): Bitmap {
@@ -77,9 +77,12 @@ class GoalLineTest {
     /** A goal above every bar still fits in the chart, and each day keeps the goal it had. */
     @Test fun changedGoalStepsBetweenDays() {
         val bitmap = draw("goal-changed", List(3) { 1800 } + List(4) { 2400 })
-        val rows = bitmap.rowsOf(goalColor, 60)
-        val upper = rows.entries.first().value
+        // The axis labels below the bars have the same color.
+        val lastBarRow = bitmap.rowsOf(barColor, 1).keys.last()
+        val rows = bitmap.rowsOf(goalColor, 60).filterKeys { it < lastBarRow }
         val lower = rows.entries.last().value
+        // A label can sit on the same row as the goal, left of where the chart starts.
+        val upper = rows.entries.first().value.filter { it >= lower.first() }
         assertTrue("the later goal reaches the right edge", upper.last() >= bitmap.width - 12)
         assertTrue("the earlier goal stops where the later one starts", lower.last() <= upper.first() + 12)
         assertTrue("with no gap between them", upper.first() - lower.last() <= 20)

@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.SkyPalette
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.MoonPhase
 import app.caloriecount.domain.TimeOfDay
@@ -33,55 +35,14 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-internal val DaySun = Color(0xFFF6C443)
-internal val SunriseSun = Color(0xFFFFC94A)
+// The same in every theme: they belong to the sun, the moon and the saved message, not to the app's look.
 internal val SunriseHorizon = Color(0xFFF2A0B5)
-internal val SunsetSun = Color(0xFFD9433A)
 internal val SunsetHorizon = Color(0xFF7A5EA8)
 internal val MoonDark = Color(0xFF3D3650)
 internal val MoonLit = Color(0xFFFFE27A)
 internal val MoonOutline = Color(0xFF2A2438)
 internal val SavedGreen = Color(0xFF2E7D4F)
 private val NoTimeGrey = Color(0xFFAAAAAA)
-
-/** The "layered sky" card's colours for one time of day: a sky gradient, three hill layers (far to near) and the arc. */
-data class SkyPalette(
-    val top: Color,
-    val bottom: Color,
-    val farHill: Color,
-    val midHill: Color,
-    val nearHill: Color,
-    val arc: Color,
-)
-
-// Sampled from the "layered sky" mockup: an orange morning, a yellow midday, a blue-lilac afternoon, a pink sunset and a
-// purple night.
-fun skyPalette(window: TimeOfDay): SkyPalette = when (window) {
-    TimeOfDay.SUNRISE -> SkyPalette(
-        Color(0xFFFEDCBE), Color(0xFFFEF0F3), Color(0xFFFEDCC0), Color(0xFFFDD0BC), Color(0xFFFEDFCF), Color(0xFFD7B09E),
-    )
-    TimeOfDay.MIDDAY -> SkyPalette(
-        Color(0xFFFDEFC6), Color(0xFFFAEEF6), Color(0xFFF6E4CC), Color(0xFFF1DCCB), Color(0xFFF3E3DA), Color(0xFFCDB695),
-    )
-    TimeOfDay.AFTERNOON -> SkyPalette(
-        Color(0xFFD2D8FB), Color(0xFFECEBFD), Color(0xFFCDD3F8), Color(0xFFC3CAF5), Color(0xFFC9CFF6), Color(0xFF9EA5DA),
-    )
-    TimeOfDay.SUNSET -> SkyPalette(
-        Color(0xFFF6CAE2), Color(0xFFF7E6F8), Color(0xFFEDC6E2), Color(0xFFE1BEE9), Color(0xFFE5C4EB), Color(0xFFC691B7),
-    )
-    TimeOfDay.NIGHT -> SkyPalette(
-        Color(0xFFBBA8EE), Color(0xFFEEE4FD), Color(0xFFC3B0EF), Color(0xFFB5A4EA), Color(0xFFC9B8F1), Color(0xFF8F7BCB),
-    )
-}
-
-/** The soft light around the sun or moon: a wide pale-yellow halo at midday, a tighter warm one at either end. */
-internal fun glowColor(window: TimeOfDay): Color = when (window) {
-    TimeOfDay.SUNRISE -> Color(0xFFFFE6B0)
-    TimeOfDay.MIDDAY -> Color(0xFFFFF8DE)
-    TimeOfDay.AFTERNOON -> Color(0xFFF2F3FF)
-    TimeOfDay.SUNSET -> Color(0xFFFFE3DC)
-    TimeOfDay.NIGHT -> Color(0xFFF4DEFD)
-}
 
 /**
  * Three rolling hill layers, far to near, across the whole width. [u] is one grid unit; the hills' middles sit at
@@ -166,13 +127,6 @@ fun DrawScope.drawCloud(center: Offset, width: Float, color: Color) {
     drawCircle(color, width * 0.27f, Offset(center.x + width * 0.1f, center.y - h * 1.2f))
 }
 
-/** Sunrise and sunset suns get their own colours; any other time is the day sun. */
-internal fun sunColor(window: TimeOfDay): Color = when (window) {
-    TimeOfDay.SUNRISE -> SunriseSun
-    TimeOfDay.SUNSET -> SunsetSun
-    else -> DaySun
-}
-
 /** A disc of [radius] with eight short rays. The rays reach out to twice the radius. */
 fun DrawScope.drawSun(center: Offset, radius: Float, color: Color) {
     val inner = radius * 1.35f
@@ -234,17 +188,18 @@ fun TimeIcon(log: WeightLog, modifier: Modifier = Modifier) {
         TimeOfDay.NIGHT -> "Night"
         null -> "No time"
     }
+    val sun = LocalAppStyle.current.weight.skies.getValue(window ?: TimeOfDay.MIDDAY).sun
     Canvas(modifier.size(28.dp, 22.dp).semantics { contentDescription = description }) {
         // The mockup is drawn on a 28×22 grid; u is one grid unit.
         val u = size.width / 28f
         fun at(x: Float, y: Float) = Offset(x * u, y * u)
         when (window) {
             TimeOfDay.SUNRISE, TimeOfDay.SUNSET -> {
-                clipRect(bottom = 15f * u) { drawSun(at(14f, 15f), 4.5f * u, sunColor(window)) }
+                clipRect(bottom = 15f * u) { drawSun(at(14f, 15f), 4.5f * u, sun) }
                 val horizon = if (window == TimeOfDay.SUNRISE) SunriseHorizon else SunsetHorizon
                 drawLine(horizon, at(3f, 15.5f), at(25f, 15.5f), strokeWidth = 1.3f * u, cap = StrokeCap.Round)
             }
-            TimeOfDay.MIDDAY, TimeOfDay.AFTERNOON -> drawSun(at(14f, 11f), 4.5f * u, DaySun)
+            TimeOfDay.MIDDAY, TimeOfDay.AFTERNOON -> drawSun(at(14f, 11f), 4.5f * u, sun)
             TimeOfDay.NIGHT -> drawMoon(at(14f, 11f), 6.5f * u, phase!!)
             null -> drawLine(NoTimeGrey, at(9f, 11f), at(19f, 11f), strokeWidth = 1.6f * u, cap = StrokeCap.Round)
         }

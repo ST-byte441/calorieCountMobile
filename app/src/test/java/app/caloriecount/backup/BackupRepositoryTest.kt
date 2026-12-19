@@ -10,6 +10,7 @@ import app.caloriecount.domain.Serving
 import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SecretKeyProvider
 import app.caloriecount.settings.SettingsStore
+import app.caloriecount.settings.ThemeChoice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -112,6 +113,17 @@ class BackupRepositoryTest {
         assertEquals(listOf(1L, 2L, 7L), second.foodEntries.map { it.id })
         assertEquals(175.0, s2.settings.first().goalWeightLb!!, 0.0)
         assertFalse(s2.settings.first().autoBackupEnabled)
+    }
+
+    @Test fun importKeepsTheTheme() = runTest {
+        val db = newDb()
+        val settings = newSettings("theme").apply { setTheme(ThemeChoice.DARK) }
+        val repo = BackupRepository(db, settings)
+        val text = """{"formatVersion": 4, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [],
+            "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}"""
+        repo.replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(ThemeChoice.DARK, settings.settings.first().theme)
     }
 
     @Test fun version1FileImports() = runTest {

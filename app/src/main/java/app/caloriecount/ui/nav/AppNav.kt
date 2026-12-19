@@ -4,12 +4,16 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -85,15 +89,21 @@ fun AppNav() {
         }
     }
     fun openSettings() = openTab(SETTINGS)
+    // The sky ends at the bottom bar, which can be see-through or have rounded corners.
+    var skyBottom by remember { mutableStateOf(Color.Transparent) }
     Scaffold(
         // The theme draws the background behind every screen.
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
             // A day opened from Trends still belongs to the Trends tab.
-            BottomBar(tabs, isSelected = { current == it.route || (current == DAY && it.route == TRENDS) }, onOpen = { openTab(it.route) })
+            BottomBar(
+                tabs, isSelected = { current == it.route || (current == DAY && it.route == TRENDS) }, onOpen = { openTab(it.route) },
+                modifier = if (current == WEIGHT) Modifier.background(skyBottom) else Modifier,
+            )
         },
     ) { padding ->
-        NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding)) {
+        // Consumed, so a screen with a Scaffold of its own doesn't leave room for the system bars again.
+        NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             composable(TODAY) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
                 DayDestination(container.today.date(), onFixBackup = ::openSettings)
@@ -118,7 +128,7 @@ fun AppNav() {
                 val vm: WeightViewModel = viewModel(
                     factory = viewModelFactory { initializer { WeightViewModel(container.weights, container.today, container.clock) } },
                 )
-                WeightScreen(vm)
+                WeightScreen(vm, onSkyBottom = { skyBottom = it })
             }
             composable(SETTINGS) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container

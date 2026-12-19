@@ -5,7 +5,6 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -47,7 +46,7 @@ private val Figtree = FontFamily(
     },
 )
 
-private val typography = Typography().run {
+internal val FigtreeTypography = Typography().run {
     // Material spaces letters for Roboto; Figtree is already wide enough.
     fun TextStyle.figtree() = copy(fontFamily = Figtree, letterSpacing = 0.sp)
     Typography(
@@ -63,23 +62,32 @@ private val typography = Typography().run {
     )
 }
 
+/** Corners are the same in every theme. */
+internal val AppShapes = Shapes(
+    small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(24.dp),
+)
+
 /** Near-white, flat and divided by thin lines, with a deep purple accent. */
-val CompactModern = AppTheme(
+val LightTheme = AppTheme(
     colors = colors,
-    typography = typography,
-    shapes = Shapes(
-        small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(14.dp),
-        large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(24.dp),
-    ),
+    typography = FigtreeTypography,
+    shapes = AppShapes,
     style = AppStyle(
-        background = SolidColor(Paper),
+        background = Background(Paper),
         totals = TotalsStyle.Plain,
         rows = RowStyle.Divided,
         amount = AmountStyle.OUTLINED_PILL,
         rowAction = RowAction.TRASH,
-        addButton = SolidColor(Purple),
+        addButton = Fill(Purple),
         arrowButton = Color(0xFFEFEDF1),
+        progressBar = Fill(Purple),
         progressTrack = Color(0xFFE8E0F3),
+        folderHeader = SoftPurple,
         folderLine = Color(0xFFB79BE0),
+        weight = WeightStyle(
+            PastelSkies, ScaleStyle(Color(0xFFE8DEF8), Color(0xFFB9A8D8), Color(0xFFD6C8EF), Color(0xFF21182E)),
+            row = Paper.copy(alpha = 0.78f), savedRow = Color(0xFFD7F0DE),
+        ),
     ),
 )

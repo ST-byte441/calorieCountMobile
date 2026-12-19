@@ -2,6 +2,16 @@ package app.caloriecount.ui.theme
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import app.caloriecount.data.db.WeightLog
+import app.caloriecount.domain.timeOfDay
+import app.caloriecount.ui.weight.Scale
+import app.caloriecount.ui.weight.SkyBackdrop
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -26,15 +36,17 @@ import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.domain.Serving
 import app.caloriecount.settings.Handedness
+import app.caloriecount.settings.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -42,17 +54,29 @@ import java.time.LocalDate
 
 /** Saves a picture of each screen to `app/build/screenshots/`, to look at after changing a theme. */
 @OptIn(ExperimentalTestApi::class)
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h900dp-xhdpi")
-class ThemeScreenshots {
+class ThemeScreenshots(private val choice: ThemeChoice) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val container get() = (rule.activity.application as CalorieApp).container
     private val today = LocalDate.now()
 
     /** The settings file outlives each test, so the next one would start left-handed. */
-    @After fun backToRightHanded() = handedness(Handedness.RIGHT)
+    @After fun resetSettings() {
+        handedness(Handedness.RIGHT)
+        theme(ThemeChoice.LIGHT)
+    }
+
+    @Before fun useTheme() = theme(choice)
+
+    private fun theme(choice: ThemeChoice) {
+        val c = container
+        runBlocking(Dispatchers.IO) { c.settings.setTheme(choice) }
+        rule.waitUntil(10_000) { c.theme.value == choice }
+        rule.waitForIdle()
+    }
 
     private fun handedness(h: Handedness) {
         val settings = container.settings
@@ -76,7 +100,7 @@ class ThemeScreenshots {
     }
 
     private fun write(name: String, bitmap: Bitmap) {
-        val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs(); delete() }
+        val file = File("build/screenshots/${choice.name.lowercase()}-$name.png").apply { parentFile!!.mkdirs(); delete() }
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue("$file is empty", file.length() > 0)
     }
@@ -157,7 +181,11 @@ class ThemeScreenshots {
 
     @Test fun trends() {
         val days = container.days
+        val weights = container.weights
         runBlocking(Dispatchers.IO) {
+            weights.add(today.minusDays(3), null, 184.0)
+            weights.add(today.minusDays(1), null, 183.2)
+            weights.add(today, null, 182.4)
             for (i in 0L..3L) days.addEntries(today.minusDays(i), listOf(NewEntry("Salad", 1400 + 300 * i.toInt())), EntrySource.MANUAL)
         }
         tap("Trends")
@@ -167,7 +195,39 @@ class ThemeScreenshots {
         save("trends")
     }
 
-    @Test fun weight() { tap("Weight"); save("weight") }
+    @Test fun weight() {
+        val weights = container.weights
+        runBlocking(Dispatchers.IO) { weights.add(today, 424, 183.0); weights.add(today, 1032, 182.4) }
+        tap("Weight")
+        await("182.4 lb")
+        save("weight")
+    }
+
+    /** The sky, scale and caption on their own, since the app's clock can't be set from here. */
+    @Test fun skies() {
+        for ((name, hour) in listOf("sunrise" to 7, "midday" to 11, "afternoon" to 14, "sunset" to 17, "night" to 22)) {
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    CalorieTheme(choice.theme(phoneIsDark = false)) {
+                        val sky = LocalAppStyle.current.weight.skies.getValue(timeOfDay(hour * 60))
+                        val colors = MaterialTheme.colorScheme
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            SkyBackdrop(today.atTime(hour, 0), scale = { null }, modifier = Modifier.matchParentSize())
+                            Scale(
+                                WeightLog(1, today, hour * 60, 182.4), flash = false, onClick = {},
+                                caption = captionColor(colors.primary, colors.onSurface, sky),
+                            )
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeBy(2_000)
+            save("sky-$name")
+        }
+    }
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun settingsNarrowLargeText() { tap("Settings"); save("settings-narrow-large-text") }
+
     @Test fun settings() { tap("Settings"); save("settings") }
 
     @Test fun sortMenu() { seed(folders = false); tap("Sort"); await("Time added"); saveWindowWith("Time added", "sort-menu") }
@@ -180,6 +240,16 @@ class ThemeScreenshots {
         saveWindowWith("New weigh-in", "weigh-in-sheet")
     }
 
+    @Test fun undoMessage() {
+        seed(folders = false)
+        when (choice.theme(phoneIsDark = false).style.rowAction) {
+            RowAction.TRASH -> rule.onNodeWithContentDescription("Delete Fried egg").performClick()
+            RowAction.MENU -> { rule.onNodeWithContentDescription("Options for Fried egg").performClick(); tap("Delete") }
+        }
+        await("Undo")
+        save("undo-message")
+    }
+
     @Test fun draggingOverAFood() {
         seed(folders = false)
         fun center(name: String) = rule.onNodeWithContentDescription("Reorder or group $name").fetchSemanticsNode().boundsInRoot.center
@@ -188,5 +258,11 @@ class ThemeScreenshots {
         rule.onRoot().performTouchInput { down(from); repeat(5) { moveBy((to - from) / 5f) } }
         save("today-dragging")
         rule.onRoot().performTouchInput { cancel() }
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes() = ThemeChoice.entries.filter { it != ThemeChoice.MATCH_PHONE }
     }
 }

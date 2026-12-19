@@ -21,11 +21,13 @@ import app.caloriecount.llm.AnthropicCalorieEstimator
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.settings.AndroidKeystoreKeyProvider
 import app.caloriecount.settings.ApiKeyStore
+import app.caloriecount.settings.AppSettings
 import app.caloriecount.settings.Handedness
 import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SETTINGS_DATASTORE_NAME
 import app.caloriecount.settings.SECURE_PREFS_NAME
 import app.caloriecount.settings.SettingsStore
+import app.caloriecount.settings.ThemeChoice
 import app.caloriecount.update.ApkDownloader
 import app.caloriecount.update.GitHubReleaseSource
 import app.caloriecount.update.PackageApkInstaller
@@ -36,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import okhttp3.OkHttpClient
@@ -65,6 +68,12 @@ class AppContainer(
     val handedness: StateFlow<Handedness> by lazy {
         settings.settings.map { it.handedness }
             .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), SharingStarted.Eagerly, Handedness.RIGHT)
+    }
+    /** Null until the settings file has been read. Read off the main thread, because [MainActivity] waits for it at launch. */
+    val theme: StateFlow<ThemeChoice?> by lazy {
+        settings.settings.map<AppSettings, ThemeChoice?> { it.theme }
+            .catch { emit(ThemeChoice.LIGHT) }
+            .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.IO), SharingStarted.Eagerly, null)
     }
     val goals: GoalRepository by lazy { GoalRepository(db, today) }
     val weights: WeightRepository by lazy { WeightRepository(db) }

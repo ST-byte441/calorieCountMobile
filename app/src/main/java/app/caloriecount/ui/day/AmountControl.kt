@@ -3,7 +3,6 @@ package app.caloriecount.ui.day
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
@@ -29,7 +28,6 @@ import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.serving
 import app.caloriecount.domain.formatAmount
-import app.caloriecount.ui.common.ArrowButton
 import app.caloriecount.ui.theme.AmountStyle
 import app.caloriecount.ui.theme.LocalAppStyle
 
@@ -50,9 +48,9 @@ internal fun AmountControl(entry: FoodEntry, onChange: (Int) -> Unit) {
         }
         AmountStyle.TONAL_BUTTONS -> Row(ownTaps, verticalAlignment = Alignment.CenterVertically) {
             val container = MaterialTheme.colorScheme.secondaryContainer
-            ArrowButton(R.drawable.ic_remove, less, { onChange(-1) }, enabled = canLess, container = container)
-            Amount(entry, Modifier.weight(1f, fill = false).widthIn(min = 40.dp).padding(horizontal = 4.dp))
-            ArrowButton(R.drawable.ic_add, more, { onChange(1) }, enabled = canMore, container = container)
+            PillButton(R.drawable.ic_remove, less, canLess, Modifier.tonalPill(container, canLess)) { onChange(-1) }
+            Amount(entry, Modifier.weight(1f, fill = false).widthIn(min = 32.dp))
+            PillButton(R.drawable.ic_add, more, canMore, Modifier.tonalPill(container, canMore)) { onChange(1) }
         }
     }
 }
@@ -68,10 +66,19 @@ private fun Amount(entry: FoodEntry, modifier: Modifier) {
 }
 
 @Composable
-private fun PillButton(@DrawableRes icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+private fun PillButton(@DrawableRes icon: Int, description: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp)) {
         Icon(painterResource(icon), contentDescription = description, Modifier.size(20.dp))
     }
+}
+
+/** A filled pill, 42 by 34.dp, in the middle of the 48.dp the button needs for touch. */
+private fun Modifier.tonalPill(color: Color, enabled: Boolean): Modifier = drawBehind {
+    val pill = Size(42.dp.toPx(), 34.dp.toPx())
+    drawRoundRect(
+        color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f),
+        topLeft = Offset((size.width - pill.width) / 2, (size.height - pill.height) / 2), size = pill, cornerRadius = CornerRadius(pill.height / 2),
+    )
 }
 
 /** An outline 36.dp tall in the middle of the 48.dp the buttons need for touch. */

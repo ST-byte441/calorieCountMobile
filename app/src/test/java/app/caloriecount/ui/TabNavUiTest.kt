@@ -20,7 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.caloriecount.MainActivity
-import app.caloriecount.ui.theme.CompactModern
+import app.caloriecount.ui.theme.LightTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +105,6 @@ class TabNavUiTest {
         awaitDay()
         val label = rule.onNode(hasText("Today") and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val pixels = rule.onRoot().captureToImage().toPixelMap()
-        assertEquals(CompactModern.colors.secondaryContainer, pixels[label.left.toInt() - 4, label.center.y.toInt()])
+        assertEquals(LightTheme.colors.secondaryContainer, pixels[label.left.toInt() - 4, label.center.y.toInt()])
     }
 }

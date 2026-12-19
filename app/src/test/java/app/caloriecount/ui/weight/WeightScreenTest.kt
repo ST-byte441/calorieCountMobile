@@ -39,6 +39,7 @@ import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.LocalClock
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.TimeOfDay
+import app.caloriecount.ui.theme.PastelSkies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -300,7 +301,7 @@ class WeightScreenTest {
         // 6:58 am is sunrise: the corners of the tab are sky, not the plain page background.
         show()
         val px = rule.onRoot().captureToImage().toPixelMap()
-        val sky = skyPalette(TimeOfDay.SUNRISE)
+        val sky = PastelSkies.getValue(TimeOfDay.SUNRISE)
         fun near(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.03f
         assertTrue("top-left corner ${px[4, 4]}", near(px[4, 4], sky.top))
         // The nearest hill fades into the sky's bottom colour, all the way down.

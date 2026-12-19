@@ -75,6 +75,11 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import app.caloriecount.R
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.ui.common.ArrowButton
+import app.caloriecount.domain.timeOfDay
+import app.caloriecount.ui.theme.Fill
+import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.captionColor
+import app.caloriecount.ui.theme.panel
 import app.caloriecount.ui.format.formatClock
 import app.caloriecount.ui.format.formatDayHeader
 import app.caloriecount.ui.format.formatWeight
@@ -85,7 +90,11 @@ import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeightScreen(vm: WeightViewModel) {
+fun WeightScreen(
+    vm: WeightViewModel,
+    /** Told the color at the bottom of the sky, for what comes below this screen. */
+    onSkyBottom: (Color) -> Unit = {},
+) {
     val ui by vm.state.collectAsState()
     // The time of day for the sky above the scale, moved on at the start of each minute.
     val now by produceState(vm.now()) {
@@ -169,6 +178,9 @@ fun WeightScreen(vm: WeightViewModel) {
     // Where the scale is laid out, so the sky's arc and hills follow it as the list scrolls.
     var scaleLayout by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
 
+    val sky = LocalAppStyle.current.weight.skies.getValue(timeOfDay(now.hour * 60 + now.minute))
+    LaunchedEffect(sky.bottom) { onSkyBottom(sky.bottom) }
+
     Box(Modifier.fillMaxSize()) {
         SkyBackdrop(now, scale = { scaleLayout }, modifier = Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -192,6 +204,7 @@ fun WeightScreen(vm: WeightViewModel) {
                         modifier = Modifier
                             .padding(top = 8.dp, bottom = 12.dp)
                             .onGloballyPositioned { scaleLayout = it },
+                        caption = captionColor(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, sky),
                     )
                 }
                 items(ui.logs, key = { it.id }) { log ->
@@ -277,9 +290,6 @@ fun WeightScreen(vm: WeightViewModel) {
     }
 }
 
-/** A light, solid green behind a just-saved row; it fades out. */
-private val SavedRowTint = Color(0xFFD7F0DE)
-
 @Composable
 private fun DateRow(
     label: String,
@@ -310,9 +320,9 @@ private fun WeighInRow(log: WeightLog, highlighted: Boolean, onEdit: () -> Unit,
     // Not saveable: Undo brings the row back under the same key, and a restored swipe would delete it again.
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
-    val glow by animateColorAsState(
-        if (highlighted) SavedRowTint else SavedRowTint.copy(alpha = 0f), label = "savedRow",
-    )
+    val style = LocalAppStyle.current.weight
+    // A solid green behind a just-saved row; it fades out.
+    val glow by animateColorAsState(if (highlighted) style.savedRow else style.savedRow.copy(alpha = 0f), label = "savedRow")
     SwipeToDismissBox(
         state, backgroundContent = {}, onDismiss = { onDelete() },
         modifier = Modifier.widthIn(max = 480.dp).padding(vertical = 3.dp),
@@ -320,9 +330,8 @@ private fun WeighInRow(log: WeightLog, highlighted: Boolean, onEdit: () -> Unit,
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                // Mostly opaque, so the sky shows through softly but the text stays easy to read.
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                // The sky shows through softly, but the text stays easy to read.
+                .panel(RoundedCornerShape(14.dp), Fill(style.row))
                 .background(glow)
                 .clickable(onClickLabel = "Edit", onClick = onEdit)
                 .heightIn(min = 48.dp)

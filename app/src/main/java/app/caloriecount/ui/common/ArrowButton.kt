@@ -2,6 +2,7 @@ package app.caloriecount.ui.common
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -11,9 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
+import app.caloriecount.ui.theme.fade
+import app.caloriecount.ui.theme.panel
 
-/** Steps through days, months or periods, or an amount. [description] is what screen readers say. */
+/** Steps through days, months or periods. [description] is what screen readers say. */
 @Composable
 fun ArrowButton(
     @DrawableRes icon: Int,
@@ -21,13 +25,17 @@ fun ArrowButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    container: Color = LocalAppStyle.current.arrowButton,
 ) {
+    val style = LocalAppStyle.current
+    val glass = style.glass != null
+    val fill = if (glass) Color.Transparent else style.arrowButton
+    // The bar with the date on Today ends 8.dp below these.
+    val look = if (glass) Modifier.fade(if (enabled) 1f else 0.6f).panel(CircleShape, Fill(fill), shadowReach = 8.dp) else Modifier
     FilledTonalIconButton(
-        onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp),
+        onClick = onClick, enabled = enabled, modifier = modifier.size(48.dp).then(look),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = container, contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContainerColor = container.copy(alpha = 0.5f),
+            containerColor = fill, contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = fill.copy(alpha = fill.alpha * 0.5f),
         ),
     ) {
         Icon(painterResource(icon), contentDescription = description)
