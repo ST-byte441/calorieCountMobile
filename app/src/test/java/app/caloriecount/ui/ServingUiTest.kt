@@ -141,7 +141,7 @@ class ServingUiTest {
         rule.onNode(hasText("12.5"), useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** The message covers "+ Add food", so it must not wait for someone to tap Undo. */
+    /** The message covers the end of the list, so it must not wait for someone to tap Undo. */
     @Test fun undoMessageGoesAway() {
         log("Coffee", Serving(5))
         rule.onNodeWithText("+ Add food").performClick()
