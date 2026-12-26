@@ -5,13 +5,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.formatAmount
@@ -60,7 +71,8 @@ fun ServingFields(
         if (started && total == null) {
             Text(
                 if (onlyTotalTooHigh) "The total can't be above 20,000 Cal."
-                else "Calories must be 0 to 20,000. Per and You had must be above 0, with up to 2 decimals.",
+                else "Calories must be 0 to 20,000. Per and You had must be above 0, like 2, 1.5 or 1/3, " +
+                    "with up to 2 decimals, or 3 digits on each side of the slash.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -70,8 +82,30 @@ fun ServingFields(
 
 @Composable
 private fun AmountField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier) {
+    // Holds the cursor, which the slash button needs. The text itself belongs to the caller.
+    var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val field = if (state.text == value) state else TextFieldValue(value, TextRange(value.length))
+    fun change(new: TextFieldValue) {
+        state = new
+        if (new.text != value) onChange(new.text)
+    }
+    var focused by remember { mutableStateOf(false) }
     OutlinedTextField(
-        value, onChange, label = { Text(label) }, placeholder = { Text("1") }, singleLine = true, modifier = modifier,
+        field, ::change, label = { Text(label) }, placeholder = { Text("1") }, singleLine = true,
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), isError = parseAmount(value) == null,
+        // Many number keyboards have no slash.
+        trailingIcon = if (!focused) null else {
+            {
+                IconButton(
+                    onClick = {
+                        val at = field.selection
+                        change(TextFieldValue(value.replaceRange(at.min, at.max, "/"), TextRange(at.min + 1)))
+                    },
+                    enabled = value.isNotBlank() && '/' !in value,
+                    modifier = Modifier.semantics { contentDescription = "Add a slash to $label" },
+                ) { Text("/", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge) }
+            }
+        },
     )
 }

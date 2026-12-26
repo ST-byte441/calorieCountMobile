@@ -17,7 +17,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
@@ -138,7 +140,7 @@ class ServingUiTest {
         rule.onNode(hasText("15,625 Cal") and hasAnyAncestor(hasClickAction()), useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action?.invoke(calories)
         assertEquals("the calories stay on one line", 1, calories.single().lineCount)
-        rule.onNode(hasText("12.5"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("12 1/2"), useUnmergedTree = true).assertIsDisplayed()
     }
 
     /** The message covers the end of the list, so it must not wait for someone to tap Undo. */
@@ -154,5 +156,60 @@ class ServingUiTest {
         rule.waitUntilExactlyOneExists(hasText("Deleted"), 10_000)
         rule.mainClock.advanceTimeBy(12_000)
         rule.onNodeWithText("Deleted").assertDoesNotExist()
+    }
+
+    private fun slash(label: String) = button("Add a slash to $label")
+
+    @Test fun slashButtonTypesAFraction() {
+        rule.onNodeWithText("+ Add food").performClick()
+        rule.onNodeWithText("Enter calories").performClick()
+        field("What did you eat?").performTextInput("Spicy chicken")
+        field("Calories").performTextInput("1060")
+        slash("You had").assertDoesNotExist()
+        field("You had").performClick()
+        slash("You had").assertIsNotEnabled()
+        slash("Per").assertDoesNotExist()
+        field("You had").performTextInput("1")
+        slash("You had").performClick()
+        slash("You had").assertIsNotEnabled()
+        field("You had").performTextInput("3")
+        field("You had").assert(hasText("1/3"))
+        rule.onNodeWithText("= 353 Cal").assertIsDisplayed()
+        rule.onNode(hasText("Save") and hasClickAction()).performScrollTo().performClick()
+
+        awaitTotals("353 Cal")
+        rule.onNode(hasText("1/3"), useUnmergedTree = true).assertIsDisplayed()
+        button("One more Spicy chicken").performClick()
+        rule.waitUntilExactlyOneExists(hasText("1 1/3"), 10_000)
+        button("One less Spicy chicken").performClick()
+        awaitTotals("353 Cal")
+    }
+
+    @Test fun editDialogTakesFractions() {
+        log("Spicy chicken", Serving(1060))
+        rule.onNodeWithText("Spicy chicken").performClick()
+        field("You had").performTextInput("1")
+        slash("You had").performClick()
+        rule.onNodeWithText("Save").assertIsNotEnabled()
+        field("You had").performTextInput("0")
+        rule.onNodeWithText("Save").assertIsNotEnabled()
+        field("You had").performTextReplacement("1/42")
+        rule.onNodeWithText("= 25 Cal").assertIsDisplayed()
+        rule.onNodeWithText("Save").performClick()
+        awaitTotals("25 Cal")
+        rule.onNodeWithText("Spicy chicken").performClick()
+        field("You had").assert(hasText("1/42"))
+    }
+
+    /** The slash goes where the cursor is, and typing goes on after it. */
+    @Test fun slashGoesAtTheCursor() {
+        log("Pie", Serving(900))
+        rule.onNodeWithText("Pie").performClick()
+        field("You had").performTextInput("13")
+        field("You had").performTextInputSelection(TextRange(1))
+        slash("You had").performClick()
+        field("You had").assert(hasText("1/3"))
+        field("You had").performTextInput("2")
+        field("You had").assert(hasText("1/23"))
     }
 }

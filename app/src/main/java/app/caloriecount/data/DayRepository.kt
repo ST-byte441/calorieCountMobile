@@ -21,7 +21,7 @@ import app.caloriecount.domain.calendarDays
 import app.caloriecount.domain.dayState
 import app.caloriecount.domain.goalFor
 import app.caloriecount.domain.normalizeName
-import app.caloriecount.domain.roundAmount
+import app.caloriecount.domain.tidyAmount
 import app.caloriecount.domain.toFtsQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -143,7 +143,7 @@ class DayRepository(
         val match = foodDao.forDate(date).lastOrNull {
             it.folderId == folder && normalizeName(it.name) == normalizeName(name) && it.labelCalories == serving.calories && it.labelPer == serving.per
         }
-        val combined = match?.serving?.let { it.copy(amount = roundAmount(it.amount + serving.amount)) }
+        val combined = match?.serving?.let { it.copy(amount = tidyAmount(it.amount + serving.amount)) }
         if (match != null && combined?.total != null) {
             val merged = match.withServing(combined).copy(portion = serving.amount)
             foodDao.update(merged)
@@ -166,7 +166,7 @@ class DayRepository(
             if (now == add.entry) {
                 foodDao.update(before)
             } else if (now != null && now.name == before.name && now.serving.copy(amount = before.amount) == before.serving) {
-                val without = now.serving.copy(amount = roundAmount(now.amount - (add.entry.amount - before.amount)))
+                val without = now.serving.copy(amount = tidyAmount(now.amount - (add.entry.amount - before.amount)))
                 if (without.total != null) foodDao.update(now.withServing(without).copy(portion = before.portion))
             }
         }

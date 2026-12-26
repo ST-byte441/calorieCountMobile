@@ -552,4 +552,17 @@ class DayRepositoryTest {
         assertNull(r.replaceFolderFoods(folder.id, listOf(NewEntry("X", 300))))
         assertEquals(dayBefore, r.observeDay(dec12).first().entries)
     }
+
+    @Test fun repeatsAndUndoKeepFractionsExact() = runTest {
+        val r = repo()
+        val third = parseServing("900", "2", "1/3")!!
+        val adds = List(3) { r.addSuggestion(dec12, "Pie", third) }
+        assertEquals(1.0, adds.last().entry.amount, 0.0)
+        assertEquals(450, adds.last().entry.calories)
+        r.changeAmount(adds.last().entry.id, 1)
+        r.undo(adds.last())
+        val left = r.observeDay(dec12).first().entries.single()
+        assertEquals("1 2/3", formatAmount(left.amount))
+        assertEquals(parseAmount("5/3")!!, left.amount, 0.0)
+    }
 }
