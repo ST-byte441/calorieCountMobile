@@ -93,6 +93,11 @@ class WeightViewModel(
         }
     }
 
+    /** For when the tab is opened from another one. */
+    fun showToday() {
+        selection.value = today.date().let { Selection(it, it) }
+    }
+
     fun previousDay() = selection.update { it.copy(date = it.date.minusDays(1)) }
 
     fun nextDay() = selection.update { if (it.date < it.today) it.copy(date = it.date.plusDays(1)) else it }

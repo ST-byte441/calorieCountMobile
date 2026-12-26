@@ -12,6 +12,7 @@ import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.domain.Today
 import app.caloriecount.domain.TrendRange
+import app.caloriecount.domain.periodContaining
 import app.caloriecount.settings.SettingsStore
 import java.io.File
 import java.time.LocalDate
@@ -40,7 +41,8 @@ import org.junit.runner.RunWith
 class TrendsViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var file: File
-    private val today = Today { LocalDate.of(2026, 12, 12) }
+    private var date = LocalDate.of(2026, 12, 12)
+    private val today = Today { date }
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -141,5 +143,26 @@ class TrendsViewModelTest {
         vm.setRange(TrendRange.THREE_MONTHS)
         val s = vm.await { it.range == TrendRange.THREE_MONTHS && it.weightRate != null }
         assertEquals("−0.4 lb a week · −1.7 lb a month", s.weightRate)
+    }
+
+    @Test fun showTodayKeepsTheRange() = runTest {
+        val vm = vm()
+        vm.setRange(TrendRange.MONTH)
+        vm.previous()
+        vm.previous()
+        vm.await { it.label == "October 2026" }
+        vm.showToday()
+        val s = vm.await { it.label == "December 2026" && it.tiles.isNotEmpty() }
+        assertEquals(TrendRange.MONTH, s.range)
+        assertEquals(periodContaining(TrendRange.MONTH, date), s.period)
+        assertFalse(s.canGoForward)
+    }
+
+    @Test fun showTodayInANewWeek() = runTest {
+        val vm = vm()
+        vm.await { it.tiles.isNotEmpty() }
+        date = LocalDate.of(2026, 12, 14)
+        vm.showToday()
+        assertFalse(vm.await { it.label == "Dec 14 – Dec 20" && it.tiles.isNotEmpty() }.canGoForward)
     }
 }

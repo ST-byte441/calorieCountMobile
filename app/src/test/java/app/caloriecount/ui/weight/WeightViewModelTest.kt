@@ -232,4 +232,25 @@ class WeightViewModelTest {
             assertEquals(listOf(log), db.weightDao().all())
         }
     }
+
+    @Test fun showTodayLeavesAPastDay() = runTest {
+        val vm = vm()
+        vm.selectDate(dec12)
+        vm.await { it.date == dec12 }
+        vm.showToday()
+        val s = vm.await { it.date == dec15 }
+        assertTrue(s.isToday)
+        assertFalse(s.canGoForward)
+    }
+
+    @Test fun showTodayAfterMidnight() = runTest {
+        val vm = vm()
+        vm.selectDate(dec12)
+        vm.await { it.date == dec12 }
+        todayDate = dec16
+        vm.showToday()
+        val s = vm.await { it.date == dec16 }
+        assertEquals(dec16, s.today)
+        assertTrue(s.isToday)
+    }
 }
