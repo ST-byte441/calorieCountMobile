@@ -81,7 +81,7 @@ fun DayScreen(
     drag.items = s.items
     drag.open = openFolders
     DragAutoScroll(drag)
-    // The message would cover the remove area.
+    // The message would cover foods and folders to drop on.
     LaunchedEffect(drag.removing) { if (drag.removing) snackbar.currentSnackbarData?.dismiss() }
     val onDrop by rememberUpdatedState { action: DropAction ->
         when (action) {
@@ -124,7 +124,6 @@ fun DayScreen(
         modifier = modifier,
         // The theme's own background shows through.
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
@@ -159,46 +158,54 @@ fun DayScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Banners and totals scroll with the list, so they can never push "Add food" off a small screen.
-                LazyColumn(Modifier.weight(1f).onGloballyPositioned(drag::onList), state = drag.listState) {
-                    item {
-                        Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            backupBanner()
-                            DayTotals(s, onMarkFast = viewModel::markFast, onUndoFast = viewModel::unmarkFast)
-                            if (s.state == DayState.LOGGED) FoodLogHeader(onSort = viewModel::sort)
+                Box(Modifier.weight(1f)) {
+                    LazyColumn(
+                        Modifier.fillMaxSize().onGloballyPositioned(drag::onList), state = drag.listState,
+                        // Room to scroll the last food clear of a message.
+                        contentPadding = PaddingValues(bottom = 96.dp),
+                    ) {
+                        item {
+                            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                backupBanner()
+                                DayTotals(s, onMarkFast = viewModel::markFast, onUndoFast = viewModel::unmarkFast)
+                                if (s.state == DayState.LOGGED) FoodLogHeader(onSort = viewModel::sort)
+                            }
                         }
-                    }
-                    s.items.forEach { item ->
-                        when (item) {
-                            is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, false) }
-                            is DayItem.Folder -> {
-                                val folder = item.folder
-                                val open = folder.id in openFolders
-                                item(key = folderKey(folder.id)) {
-                                    FolderRow(
-                                        item, open, onToggle = { viewModel.toggleFolder(folder.id) },
-                                        onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
-                                        onReestimate = { reestimating = folder.id }, canReestimate = s.hasApiKey,
-                                        onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
-                                        handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)), handleOnLeft = handleOnLeft,
-                                        modifier = Modifier.insertLine(drag, folderKey(folder.id))
-                                            .dropHighlight(drag, foodKey = null, folderId = folder.id)
-                                            .fade(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
-                                    )
-                                }
-                                if (open) {
-                                    items(item.entries, key = { foodKey(it.id) }) { foodRow(it, true) }
-                                    item(key = addKey(folder.id)) {
-                                        Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id)).padding(bottom = 8.dp).insideFolder()) {
-                                            TextButton(
-                                                onClick = { addingTo = folder.id; showAdd = true },
-                                                modifier = Modifier.semantics { contentDescription = "Add food to ${folder.name}" },
-                                            ) { Text("+ Add food") }
+                        s.items.forEach { item ->
+                            when (item) {
+                                is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, false) }
+                                is DayItem.Folder -> {
+                                    val folder = item.folder
+                                    val open = folder.id in openFolders
+                                    item(key = folderKey(folder.id)) {
+                                        FolderRow(
+                                            item, open, onToggle = { viewModel.toggleFolder(folder.id) },
+                                            onRename = { renaming = folder }, onUngroup = { viewModel.ungroup(folder.id) },
+                                            onReestimate = { reestimating = folder.id }, canReestimate = s.hasApiKey,
+                                            onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
+                                            handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)), handleOnLeft = handleOnLeft,
+                                            modifier = Modifier.insertLine(drag, folderKey(folder.id))
+                                                .dropHighlight(drag, foodKey = null, folderId = folder.id)
+                                                .fade(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
+                                        )
+                                    }
+                                    if (open) {
+                                        items(item.entries, key = { foodKey(it.id) }) { foodRow(it, true) }
+                                        item(key = addKey(folder.id)) {
+                                            Box(Modifier.fillMaxWidth().insertLine(drag, addKey(folder.id)).padding(bottom = 8.dp).insideFolder()) {
+                                                TextButton(
+                                                    onClick = { addingTo = folder.id; showAdd = true },
+                                                    modifier = Modifier.semantics { contentDescription = "Add food to ${folder.name}" },
+                                                ) { Text("+ Add food") }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    // Over the list and not the button, which is often what's wanted next.
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                 }
 
                 val removing = drag.removing
@@ -309,7 +316,7 @@ fun DayScreen(
     }
 }
 
-/** Goes away after 10 seconds. By default a message with an action stays, and this one covers "+ Add food". */
+/** Goes away after 10 seconds. By default a message with an action stays, and this one covers the end of the list. */
 private suspend fun SnackbarHostState.showUndo(message: String): SnackbarResult =
     showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)
 

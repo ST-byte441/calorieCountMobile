@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,7 +85,8 @@ class FoodDragState(val listState: LazyListState) {
         if (item.folderId() != null && position.y >= removeBounds.top) return DropTarget.RemoveArea
         if (!listBounds.contains(position)) return null
         val y = position.y - listBounds.top
-        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return null
+        val rows = listState.layoutInfo.visibleItemsInfo
+        val row = rows.firstOrNull { y >= it.offset && y < it.offset + it.size } ?: return endOfList(rows.lastOrNull(), y)
         val base = targets[row.key] ?: return null
         val part = (y - row.offset) / row.size
         val zone = when {
@@ -95,6 +97,13 @@ class FoodDragState(val listState: LazyListState) {
             else -> Zone.MIDDLE
         }
         return base.at(zone)
+    }
+
+    /** The blank space after the last row means the end of the list, once scrolling has brought the finger there. */
+    private fun endOfList(last: LazyListItemInfo?, y: Float): DropTarget? {
+        if (last == null || !listState.canScrollBackward) return null
+        if (last.index != listState.layoutInfo.totalItemsCount - 1 || y < last.offset + last.size) return null
+        return targets[last.key]?.at(Zone.BOTTOM)
     }
 
     /** What letting go now would do. */

@@ -242,7 +242,7 @@ class FolderDragTest {
         assertEquals(listOf("Food 1", "Food 20"), stored().filter { it.folderId != null }.map { it.name })
     }
 
-    /** It would cover the remove area. */
+    /** It would cover foods and folders to drop on. */
     @Test fun undoMessageHidesWhenADragStarts() {
         seed(listOf("Ribeye", "Salad"), folder = "Dinner", inside = listOf("Ribeye"))
         drag("Salad", "Dinner")
@@ -308,6 +308,30 @@ class FolderDragTest {
         rule.mainClock.advanceTimeBy(3_000)
         assertEquals(before, visible())
         touch { cancel() }
+    }
+
+    /** The list scrolls on to the blank space after the last food, so that's where the finger is when it stops. */
+    @Test fun holdingAtTheBottomThenLettingGoMovesToTheEnd() {
+        seed(many, shows = "2,000 Cal")
+        val first = many.first()
+        pickUp(first)
+        val from = handle(first)
+        dragTo(Offset(from.x + 200f, bounds(rule.onNodeWithText("+ Add food")).top - 60f))
+        rule.mainClock.advanceTimeBy(10_000)
+        rule.waitForIdle()
+        touch { up() }
+        rule.waitUntil(10_000) { order().top.last() == ItemRef.Food(id(first)) }
+        assertEquals((many.drop(1) + first).map { ItemRef.Food(id(it)) }, order().top)
+        assertNothingMoved()
+    }
+
+    /** Below a list that fits the screen there's nothing to drop on. */
+    @Test fun lettingGoBelowAShortListMovesNothing() {
+        seed(listOf("Apple", "Bread", "Cheese"), shows = "Cheese")
+        val before = order()
+        drag("Apple", bounds(rule.onNode(hasText("Cheese") and hasClickAction())).let { Offset(it.left + 200f, it.bottom + 60f) })
+        assertEquals(before, order())
+        assertNothingMoved()
     }
 
     @Test fun handleDragToTopEdgeReorders() {
