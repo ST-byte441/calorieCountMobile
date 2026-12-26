@@ -48,7 +48,7 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 
 - **AI calorie estimates:** type something like "2 slices of pepperoni pizza" and review or edit each item before saving.
 - **Manual entry:** enter a food and its calories yourself.
-- **Servings:** copy the calories from a label (500 per 4) and enter how many you had. The app does the math.
+- **Servings:** copy the calories from a label (500 per 4) and enter how many you had. Fractions work too: for a dish shared by three, enter 1/3. The app does the math.
 - **Amounts:** use + and − on an entry when you have more of the same thing.
 - **Folders:** drag a food by its handle and onto another to group them, such as a restaurant dinner, and see the calories for the whole folder.
 - **Reordering and sorting:** drag by the handle to put today's foods in any order. The order is kept. **Sort** by time added, category, calories or name, and Undo it.

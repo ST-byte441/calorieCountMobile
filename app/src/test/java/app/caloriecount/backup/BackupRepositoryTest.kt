@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.data.db.*
 import app.caloriecount.domain.Serving
+import app.caloriecount.domain.parseServing
 import app.caloriecount.settings.KeystoreApiKeyStore
 import app.caloriecount.settings.SecretKeyProvider
 import app.caloriecount.settings.SettingsStore
@@ -295,5 +296,17 @@ class BackupRepositoryTest {
             BackupRepository(newDb(), newSettings("f")).preview(file),
         )
         assertTrue(BackupCodec.decode(BackupCodec.encode(file)) is DecodeResult.Ok)
+    }
+
+    @Test fun roundTripKeepsFractions() = runTest {
+        val serving = parseServing("1060", "2/7", "1/132")!!
+        val db1 = newDb()
+        db1.foodDao().insertAll(listOf(
+            FoodEntry(1, LocalDate.of(2026, 12, 10), "Spicy chicken", 0, EntrySource.MANUAL, now).withServing(serving),
+        ))
+        val file = BackupRepository(db1, newSettings("f1")).snapshot(now)
+        val db2 = newDb()
+        BackupRepository(db2, newSettings("f2")).replaceAll((BackupCodec.decode(BackupCodec.encode(file)) as DecodeResult.Ok).file)
+        assertEquals(serving, db2.foodDao().forDate(LocalDate.of(2026, 12, 10)).single().serving)
     }
 }

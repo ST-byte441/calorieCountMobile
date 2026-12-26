@@ -1,6 +1,6 @@
 package app.caloriecount.llm
 
-import app.caloriecount.domain.formatAmount
+import app.caloriecount.domain.decimalAmount
 
 object EstimatorPrompt {
     const val SYSTEM =
@@ -24,7 +24,7 @@ object EstimatorPrompt {
 
     /** One food per line as `name | calories | per | amount`, then the correction. */
     fun reestimateMessage(current: List<EstimatedItem>, correction: String): String =
-        current.joinToString("\n") { "${it.name} | ${it.serving.calories} | ${formatAmount(it.serving.per)} | ${formatAmount(it.serving.amount)}" } +
+        current.joinToString("\n") { "${it.name} | ${it.serving.calories} | ${decimalAmount(it.serving.per)} | ${decimalAmount(it.serving.amount)}" } +
             "\nCorrection: " + correction.trim().ifEmpty { "none" }
 
     fun tagLine(tags: List<String>): String =

@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 
 class AnthropicCalorieEstimator(
     private val apiKey: () -> String?,
@@ -57,9 +58,9 @@ class AnthropicCalorieEstimator(
         send(EstimatorPrompt.SYSTEM, description, tags)
 
     override suspend fun reestimate(current: List<EstimatedItem>, correction: String, tags: List<String>): EstimateResult =
-        send(EstimatorPrompt.REESTIMATE_SYSTEM, EstimatorPrompt.reestimateMessage(current, correction), tags)
+        send(EstimatorPrompt.REESTIMATE_SYSTEM, EstimatorPrompt.reestimateMessage(current, correction), tags, current.map { it.serving })
 
-    private suspend fun send(system: String, userMessage: String, tags: List<String>): EstimateResult {
+    private suspend fun send(system: String, userMessage: String, tags: List<String>, sent: List<Serving> = emptyList()): EstimateResult {
         val key = apiKey()?.takeIf { it.isNotBlank() }
             ?: return EstimateResult.Failure(EstimateError.NO_KEY)
         return withContext(io) {
@@ -82,7 +83,7 @@ class AnthropicCalorieEstimator(
                 }
                 val text = message.content().firstNotNullOfOrNull { it.text().orElse(null) }?.text()
                     ?: return@withContext bad()
-                parse(text, tags)
+                parse(text, tags, sent)
             } catch (e: UnauthorizedException) {
                 EstimateResult.Failure(EstimateError.AUTH)
             } catch (e: PermissionDeniedException) {
@@ -101,26 +102,30 @@ class AnthropicCalorieEstimator(
 
     private fun bad() = EstimateResult.Failure(EstimateError.BAD_RESPONSE)
 
-    private fun parse(text: String, tags: List<String>): EstimateResult {
+    private fun parse(text: String, tags: List<String>, sent: List<Serving>): EstimateResult {
         val reply = try {
             json.decodeFromString<Reply>(text)
         } catch (e: Exception) {
             return bad()
         }
         val items = reply.items
-            .map { EstimatedItem(it.name.trim(), serving(it), tags.firstOrNull { t -> t.equals(it.tag?.trim(), ignoreCase = true) }) }
+            .map { EstimatedItem(it.name.trim(), serving(it, sent), tags.firstOrNull { t -> t.equals(it.tag?.trim(), ignoreCase = true) }) }
             .filter { it.name.isNotBlank() }
         return if (items.isEmpty()) bad() else EstimateResult.Success(items)
     }
 
     /** A per or amount that can't be used makes the item one unit; the user still reviews it before saving. */
-    private fun serving(item: Item): Serving {
+    private fun serving(item: Item, sent: List<Serving>): Serving {
         val calories = item.calories.coerceIn(0, MAX_CALORIES)
-        val per = roundAmount(item.per)
-        val amount = roundAmount(item.amount)
+        val per = exactAmount(item.per, sent.map { it.per })
+        val amount = exactAmount(item.amount, sent.map { it.amount })
         val usable = listOf(per, amount).all { it > 0 && it <= 99999.99 }
         return if (usable) Serving(calories, per, amount) else Serving(calories)
     }
+
+    /** The AI sees 1/3 as 0.333333, so an amount it repeats goes back to the one that was sent. */
+    private fun exactAmount(value: Double, sent: List<Double>): Double =
+        sent.minByOrNull { abs(it - value) }?.takeIf { abs(it - value) < 1e-4 } ?: roundAmount(value)
 
     private fun schema(tags: List<String>): JsonOutputFormat.Schema {
         val fields = mutableMapOf<String, Any>(

@@ -215,4 +215,18 @@ class AnthropicCalorieEstimatorTest {
             runBlocking { estimator().reestimate(listOf(EstimatedItem("A", 1)), "", emptyList()) },
         )
     }
+
+    /** The AI gets decimals, and a food it leaves alone keeps its exact third. */
+    @Test fun reestimateKeepsFractions() {
+        val chicken = EstimatedItem("Spicy chicken", Serving(1060, 1.0, 1.0 / 3))
+        val pie = EstimatedItem("Pie", Serving(900, 1.0 / 132, 1.5))
+        server.enqueue(
+            reply("""{"items":[{"name":"Spicy chicken","calories":1060,"per":1,"amount":0.3333},{"name":"Pie","calories":900,"per":0.007576,"amount":1.5},
+                {"name":"Rice","calories":200,"per":1,"amount":0.666}]}"""),
+        )
+        val r = runBlocking { estimator().reestimate(listOf(chicken, pie), "add rice", emptyList()) }
+        val sent = server.takeRequest().body.readUtf8()
+        assertTrue(sent, sent.contains("Spicy chicken | 1060 | 1 | 0.333333\\nPie | 900 | 0.007576 | 1.5\\n"))
+        assertEquals(EstimateResult.Success(listOf(chicken, pie, EstimatedItem("Rice", Serving(200, 1.0, 0.67)))), r)
+    }
 }

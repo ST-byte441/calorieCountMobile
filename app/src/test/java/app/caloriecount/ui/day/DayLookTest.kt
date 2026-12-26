@@ -261,7 +261,7 @@ class DayLookTest {
     @Test @Config(qualifiers = "w320dp-h1200dp-xhdpi", fontScale = 1.3f)
     fun buttonsKeepTheirSizeWithLongAmounts() {
         val c = container
-        val amounts = mapOf("Rice" to 250.0, "Soup" to 1000.0, "Milk" to 1234.5)
+        val amounts = mapOf("Rice" to 250.0, "Soup" to 1000.0, "Milk" to 1234.5, "Pie" to 12 + 131.0 / 132)
         runBlocking(Dispatchers.IO) {
             val tag = c.tags.observeAll().first().first()
             val rows = c.days.addEntries(today, amounts.map { (name, n) -> NewEntry(name, Serving(1, 1.0, n), tag.id) }, EntrySource.MANUAL)
@@ -273,7 +273,8 @@ class DayLookTest {
         for (name in amounts.keys) for (d in listOf("One less $name", "One more $name", "Delete $name")) {
             rule.onNodeWithContentDescription(d).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         }
-        assertNotCutOff("1234.5")
+        assertNotCutOff("1234 1/2")
+        assertNotCutOff("12 131/132")
     }
 
     /** Inside the row, the outline would cover the calories. */
