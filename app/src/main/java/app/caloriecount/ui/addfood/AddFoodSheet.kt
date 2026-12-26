@@ -36,8 +36,13 @@ fun AddFoodSheet(
             close()
         }
     }
-    // Half-open, the Save button could sit below the edge of a short screen.
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = close,
+        // Half-open, the Save button could sit below the edge of a short screen.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // A tap outside is usually an accident, and would lose what was typed.
+        properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
+    ) {
         Column(
             Modifier.imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),

@@ -26,7 +26,12 @@ fun ReestimateSheet(viewModel: ReestimateViewModel, onDismiss: () -> Unit, onSav
     LaunchedEffect(s.mode) {
         (s.mode as? ReestimateMode.Saved)?.let { onSaved(it.replaced); onDismiss() }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // A tap outside is usually an accident, and would lose what was typed.
+        properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
+    ) {
         Column(
             Modifier.imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
