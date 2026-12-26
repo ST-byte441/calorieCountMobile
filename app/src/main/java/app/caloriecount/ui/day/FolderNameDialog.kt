@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.DialogProperties
 
 /** Asks for a folder name. Blank is allowed and becomes "Folder". */
 @Composable
@@ -16,6 +17,8 @@ fun FolderNameDialog(title: String, initial: String, confirm: String, onConfirm:
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onCancel,
+        // A tap outside is usually an accident, and would lose what was typed.
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(title) },
         text = {
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, placeholder = { Text("Folder") }, singleLine = true)

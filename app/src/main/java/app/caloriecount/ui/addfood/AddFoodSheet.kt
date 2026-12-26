@@ -17,6 +17,7 @@ import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.formatAmount
 import app.caloriecount.ui.common.ReviewList
 import app.caloriecount.ui.common.ServingFields
+import app.caloriecount.ui.common.SheetHandle
 import app.caloriecount.ui.common.TagPicker
 import app.caloriecount.ui.format.formatCalories
 
@@ -36,8 +37,14 @@ fun AddFoodSheet(
             close()
         }
     }
-    // Half-open, the Save button could sit below the edge of a short screen.
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = close,
+        // Half-open, the Save button could sit below the edge of a short screen.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // A tap outside is usually an accident, and would lose what was typed.
+        properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
+        dragHandle = { SheetHandle() },
+    ) {
         Column(
             Modifier.imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),

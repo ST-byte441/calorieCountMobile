@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.R
 import app.caloriecount.data.ReplacedFolder
@@ -293,6 +294,8 @@ fun DayScreen(
         val valid = name.isNotBlank() && parseServing(cal, per, amount) != null
         AlertDialog(
             onDismissRequest = { editing = null },
+            // A tap outside is usually an accident, and would lose what was typed.
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("Edit entry") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
