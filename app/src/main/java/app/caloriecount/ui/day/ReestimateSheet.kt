@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.data.ReplacedFolder
 import app.caloriecount.ui.common.ReviewList
+import app.caloriecount.ui.common.SheetHandle
 import app.caloriecount.ui.format.formatCalories
 
 /** Asks the AI to correct a folder's foods, then reviews the result before it replaces them. */
@@ -31,6 +32,7 @@ fun ReestimateSheet(viewModel: ReestimateViewModel, onDismiss: () -> Unit, onSav
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // A tap outside is usually an accident, and would lose what was typed.
         properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = false),
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             Modifier.imePadding().verticalScroll(rememberScrollState())

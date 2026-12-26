@@ -6,12 +6,14 @@ import android.view.View
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -247,6 +249,37 @@ class OutsideTapTest {
         touchTopWindow { Offset(-20f, -20f) }
         rule.onNode(isPopup()).assertDoesNotExist()
         assertTyped("Mash")
+    }
+
+    private val handle get() = rule.onNodeWithContentDescription("Drag handle")
+
+    @Test fun addFoodStaysOnHandleTap() {
+        openAddFood()
+        field("What did you eat?").performTextInput("Mash")
+        handle.performTouchInput { click() }
+        settle()
+        assertTyped("Mash")
+    }
+
+    @Test fun reestimateStaysOnHandleTap() {
+        seed(folder = "Dinner")
+        rule.onNodeWithContentDescription("Options for Dinner").performClick()
+        tap("Re-estimate…")
+        await("Re-estimate Dinner")
+        field("What should change?").performTextInput("it was 6 oz")
+        handle.performTouchInput { click() }
+        settle()
+        assertTyped("it was 6 oz")
+    }
+
+    /** What a screen reader uses to close the sheet. */
+    @Test fun handleDismissActionStillCloses() {
+        openAddFood()
+        val dismiss = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss) and hasAnyDescendant(hasText("What did you eat?")).not())
+            .fetchSemanticsNode().config[SemanticsActions.Dismiss]
+        rule.runOnUiThread { dismiss.action!!() }
+        settle()
+        rule.onNodeWithText("What did you eat?").assertDoesNotExist()
     }
 
     @Test fun swipeDownStillCloses() {
