@@ -84,7 +84,7 @@ fun ServingFields(
 private fun AmountField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier) {
     // Holds the cursor, which the slash button needs. The text itself belongs to the caller.
     var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    val field = if (state.text == value) state else TextFieldValue(value, TextRange(value.length))
+    val field = if (state.text == value) state else state.copy(text = value)
     fun change(new: TextFieldValue) {
         state = new
         if (new.text != value) onChange(new.text)
