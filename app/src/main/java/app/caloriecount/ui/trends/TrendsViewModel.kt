@@ -76,6 +76,9 @@ class TrendsViewModel(
         selection.value = Selection(r, periodContaining(r, today.date()))
     }
 
+    /** Back to the period containing today, in the range already chosen. For when the tab is opened from another one. */
+    fun showToday() = setRange(selection.value.range)
+
     fun previous() = selection.update { it.copy(period = it.period.shift(it.range, -1)) }
 
     fun next() = selection.update {

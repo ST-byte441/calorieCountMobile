@@ -176,6 +176,14 @@ class DayViewModel(
         currentDate.value = d
     }
 
+    /** For when the tab is opened from another one. */
+    fun showToday() {
+        val now = today.date()
+        closeCalendar()
+        currentToday.value = now
+        moveTo(now)
+    }
+
     fun onResume() {
         keyFlag.value = hasApiKey()
         val old = currentToday.value

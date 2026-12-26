@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -76,9 +79,38 @@ fun AppNav() {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    var lastTab by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The tab just opened from another one, until its screen has gone back to today. */
+    var justOpened by rememberSaveable { mutableStateOf<String?>(null) }
+    // Also told about the back button. Told again after a rotation, but then the tab is still the same.
+    DisposableEffect(nav) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            // A day opened from Trends still belongs to the Trends tab.
+            val tab = if (destination.route == DAY) TRENDS else destination.route
+            if (tab != lastTab) {
+                lastTab = tab
+                justOpened = tab
+            }
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
+
+    /** Calls [showToday] once each time [tab] is opened from another tab. */
+    @Composable
+    fun TodayWhenOpened(tab: String, showToday: () -> Unit) {
+        LaunchedEffect(justOpened) {
+            if (justOpened == tab) {
+                showToday()
+                justOpened = null
+            }
+        }
+    }
+
     /**
-     * Switches tabs. Each tab keeps its own state (such as the Trends range) while another tab is open, but a day opened
-     * from Trends is closed first: saved with the tab, it would come back every time the tab is opened again.
+     * Switches tabs. Each tab keeps its own state (such as the Trends range) while another tab is open, but its dates go
+     * back to today. A day opened from Trends is closed first: saved with the tab, it would come back every time the tab
+     * is opened again.
      */
     fun openTab(route: String) {
         while (nav.currentDestination?.route == DAY) nav.popBackStack()
@@ -106,7 +138,7 @@ fun AppNav() {
         NavHost(nav, startDestination = TODAY, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             composable(TODAY) {
                 val container = (LocalContext.current.applicationContext as CalorieApp).container
-                DayDestination(container.today.date(), onFixBackup = ::openSettings)
+                DayDestination(container.today.date(), onFixBackup = ::openSettings) { vm -> TodayWhenOpened(TODAY, vm::showToday) }
             }
             composable(DAY, arguments = listOf(navArgument("epochDay") { type = NavType.LongType })) { entry ->
                 DayDestination(
@@ -121,6 +153,7 @@ fun AppNav() {
                         initializer { TrendsViewModel(container.days, container.weights, container.settings, container.today) }
                     },
                 )
+                TodayWhenOpened(TRENDS, vm::showToday)
                 TrendsScreen(vm, onOpenDay = { nav.navigate(dayRoute(it)) })
             }
             composable(WEIGHT) {
@@ -128,6 +161,7 @@ fun AppNav() {
                 val vm: WeightViewModel = viewModel(
                     factory = viewModelFactory { initializer { WeightViewModel(container.weights, container.today, container.clock) } },
                 )
+                TodayWhenOpened(WEIGHT, vm::showToday)
                 WeightScreen(vm, onSkyBottom = { skyBottom = it })
             }
             composable(SETTINGS) {
@@ -179,7 +213,13 @@ private fun rememberAllowInstalls(): () -> Unit {
 }
 
 @Composable
-private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit, onBack: (() -> Unit)? = null) {
+private fun DayDestination(
+    date: LocalDate,
+    onFixBackup: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    /** Given the day's view model, for effects that need it. */
+    onViewModel: @Composable (DayViewModel) -> Unit = {},
+) {
     val container = (LocalContext.current.applicationContext as CalorieApp).container
     val vm: DayViewModel = viewModel(
         key = "day-$date",
@@ -193,6 +233,7 @@ private fun DayDestination(date: LocalDate, onFixBackup: () -> Unit, onBack: (()
             }
         },
     )
+    onViewModel(vm)
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, vm) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.onResume() }

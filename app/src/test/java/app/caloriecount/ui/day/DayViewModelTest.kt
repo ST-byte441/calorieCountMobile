@@ -374,4 +374,27 @@ class DayViewModelTest {
         first.toggleFolder(7)
         assertEquals(emptySet<Long>(), vm().openFolders.value)
     }
+
+    @Test fun showTodayLeavesAPastDay() = runTest {
+        repo.markFast(dec11)
+        val v = vm(dec11)
+        v.await { it.state == DayState.FAST }
+        assertFalse(v.requestAddFood())
+        v.await { it.confirmAddOnFastDay }
+        v.showToday()
+        val s = v.await { it.date == dec12 }
+        assertTrue(s.isToday)
+        assertFalse(s.canGoNext)
+        assertFalse(s.confirmAddOnFastDay)
+    }
+
+    @Test fun showTodayAfterMidnight() = runTest {
+        val v = vm()
+        v.previousDay()
+        v.await { it.date == dec11 }
+        now = dec13
+        v.showToday()
+        val s = v.await { it.date == dec13 && it.today == dec13 }
+        assertTrue(s.isToday)
+    }
 }
