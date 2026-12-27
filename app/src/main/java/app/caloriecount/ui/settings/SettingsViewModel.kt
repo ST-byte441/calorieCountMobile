@@ -6,10 +6,13 @@ import app.caloriecount.backup.BackupCodec
 import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.DecodeResult
 import app.caloriecount.backup.SettingsRestoreException
+import app.caloriecount.data.BodyRepository
+import app.caloriecount.data.BodyState
 import app.caloriecount.data.GoalRepository
 import app.caloriecount.data.TagRepository
 import app.caloriecount.data.TagResult
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.domain.Today
 import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.AppSettings
 import app.caloriecount.settings.Handedness
@@ -43,6 +46,8 @@ class SettingsViewModel(
     private val tagRepo: TagRepository,
     private val syncBackups: (enabled: Boolean, hasFolder: Boolean) -> Unit,
     private val runBackupNow: () -> Unit,
+    bodyRepo: BodyRepository,
+    private val today: Today,
     private val now: () -> Instant = Instant::now,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> =
@@ -50,6 +55,11 @@ class SettingsViewModel(
 
     val currentGoal: StateFlow<Int> =
         goals.observeCurrentGoal().stateIn(viewModelScope, SharingStarted.Eagerly, 2000)
+
+    private val date = MutableStateFlow(today.date())
+
+    /** Null until it has been read. */
+    val body: StateFlow<BodyState?> = bodyRepo.observe(date).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val tags: StateFlow<List<FoodTag>> =
         tagRepo.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -88,6 +98,16 @@ class SettingsViewModel(
         viewModelScope.launch { goals.setGoal(v) }
         return true
     }
+
+    /** Changes the goal the same way as typing it: from today on. */
+    fun useSuggestedGoal() {
+        val calories = body.value?.numbers?.suggestion?.calories ?: return
+        _goalError.value = null
+        viewModelScope.launch { goals.setGoal(calories) }
+    }
+
+    /** The app can stay open past midnight, and into a birthday. */
+    fun onResume() { date.value = today.date() }
 
     fun setGoalWeight(input: String) {
         if (input.isBlank()) {

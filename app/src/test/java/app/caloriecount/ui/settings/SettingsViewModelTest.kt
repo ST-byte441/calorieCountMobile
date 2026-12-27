@@ -9,11 +9,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caloriecount.backup.BackupCodec
 import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.DecodeResult
+import app.caloriecount.data.BodyRepository
 import app.caloriecount.data.GoalRepository
 import app.caloriecount.data.TagRepository
+import app.caloriecount.data.WeightRepository
 import app.caloriecount.data.db.AppDatabase
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.Pace
+import app.caloriecount.domain.Sex
 import app.caloriecount.domain.Today
 import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.SettingsStore
@@ -84,6 +90,7 @@ class SettingsViewModelTest {
         GoalRepository(db, today), store, keys, backups, TagRepository(db),
         syncBackups = { e, f -> syncs += e to f },
         runBackupNow = { runNowCount++ },
+        bodyRepo = BodyRepository(store, WeightRepository(db)), today = today,
         now = { Instant.parse("2026-12-12T10:00:00Z") },
     ).also { created += it }
 
@@ -194,5 +201,34 @@ class SettingsViewModelTest {
         eventually { syncs.size == 2 }
         assertEquals(true to true, syncs.first())
         assertEquals(false to true, syncs.last())
+    }
+
+    private suspend fun StateFlow<app.caloriecount.data.BodyState?>.awaitSuggestion(calories: Int) =
+        await { it?.numbers?.suggestion?.calories == calories }
+
+    @Test fun usingTheSuggestionSavesItAndClearsTheError() = runTest {
+        store.setBodyDetails(BodyDetails(66, LocalDate.of(1995, 3, 4), Sex.MALE, ActivityLevel.LIGHT, Pace.ONE))
+        WeightRepository(db).add(today.date(), 400, 169.3)
+        val vm = vm()
+        vm.body.awaitSuggestion(1790)
+        vm.setGoal("300")
+        vm.useSuggestedGoal()
+        assertEquals(null, vm.goalError.value)
+        vm.currentGoal.await { it == 1790 }
+    }
+
+    @Test fun aTypedGoalStaysWhenTheSuggestionChanges() = runTest {
+        store.setBodyDetails(BodyDetails(66, LocalDate.of(1995, 3, 4), Sex.MALE, ActivityLevel.LIGHT, Pace.ONE))
+        val weights = WeightRepository(db)
+        weights.add(today.date(), 400, 169.3)
+        val vm = vm()
+        vm.body.awaitSuggestion(1790)
+        vm.useSuggestedGoal()
+        vm.currentGoal.await { it == 1790 }
+        vm.setGoal("1900")
+        vm.currentGoal.await { it == 1900 }
+        weights.add(today.date(), 500, 160.0)
+        vm.body.awaitSuggestion(1732)
+        assertEquals(1900, vm.currentGoal.value)
     }
 }

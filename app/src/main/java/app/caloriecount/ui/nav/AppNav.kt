@@ -50,6 +50,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.settings.AppSettings
 import app.caloriecount.ui.day.BackupFailureBanner
+import app.caloriecount.ui.settings.GoalDetailsScreen
+import app.caloriecount.ui.settings.GoalDetailsViewModel
 import app.caloriecount.ui.settings.SettingsScreen
 import app.caloriecount.ui.settings.SettingsViewModel
 import app.caloriecount.ui.settings.shouldShowBackupBanner
@@ -64,6 +66,14 @@ private const val TRENDS = "trends"
 private const val WEIGHT = "weight"
 private const val SETTINGS = "settings"
 private const val DAY = "day/{epochDay}"
+private const val GOAL_DETAILS = "goal-details"
+
+/** The tab a screen belongs to: a day is opened from Trends, and the goal details from Settings. */
+private fun tabOf(route: String?): String? = when (route) {
+    DAY -> TRENDS
+    GOAL_DETAILS -> SETTINGS
+    else -> route
+}
 
 fun dayRoute(date: LocalDate) = "day/${date.toEpochDay()}"
 
@@ -85,8 +95,7 @@ fun AppNav() {
     // Also told about the back button. Told again after a rotation, but then the tab is still the same.
     DisposableEffect(nav) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            // A day opened from Trends still belongs to the Trends tab.
-            val tab = if (destination.route == DAY) TRENDS else destination.route
+            val tab = tabOf(destination.route)
             if (tab != lastTab) {
                 lastTab = tab
                 justOpened = tab
@@ -109,11 +118,11 @@ fun AppNav() {
 
     /**
      * Switches tabs. Each tab keeps its own state (such as the Trends range) while another tab is open, but its dates go
-     * back to today. A day opened from Trends is closed first: saved with the tab, it would come back every time the tab
-     * is opened again.
+     * back to today. A screen opened from a tab is closed first: saved with the tab, it would come back every time the
+     * tab is opened again.
      */
     fun openTab(route: String) {
-        while (nav.currentDestination?.route == DAY) nav.popBackStack()
+        while (nav.currentDestination?.route.let { it != tabOf(it) }) nav.popBackStack()
         nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
@@ -127,9 +136,8 @@ fun AppNav() {
         // The theme draws the background behind every screen.
         containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            // A day opened from Trends still belongs to the Trends tab.
             BottomBar(
-                tabs, isSelected = { current == it.route || (current == DAY && it.route == TRENDS) }, onOpen = { openTab(it.route) },
+                tabs, isSelected = { tabOf(current) == it.route }, onOpen = { openTab(it.route) },
                 modifier = if (current == WEIGHT) Modifier.background(skyBottom) else Modifier,
             )
         },
@@ -173,6 +181,7 @@ fun AppNav() {
                                 container.goals, container.settings, container.apiKeys, container.backups, container.tags,
                                 syncBackups = { enabled, hasFolder -> container.scheduler.sync(enabled, hasFolder) },
                                 runBackupNow = { container.scheduler.runNow() },
+                                bodyRepo = container.body, today = container.today,
                             )
                         }
                     },
@@ -182,7 +191,7 @@ fun AppNav() {
                 val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
                 val scope = rememberCoroutineScope()
                 val allowInstalls = rememberAllowInstalls()
-                SettingsScreen(vm, container.today.date(), updateSection = {
+                SettingsScreen(vm, container.today.date(), onOpenGoalDetails = { nav.navigate(GOAL_DETAILS) { launchSingleTop = true } }, updateSection = {
                     UpdateSection(
                         updateState, updates.installedVersion, appSettings.autoUpdateCheck,
                         onAutoCheckChange = { on -> scope.launch { container.settings.setAutoUpdateCheck(on) } },
@@ -190,6 +199,15 @@ fun AppNav() {
                         onCancel = updates::cancel, onAllow = allowInstalls,
                     )
                 })
+            }
+            composable(GOAL_DETAILS) {
+                val container = (LocalContext.current.applicationContext as CalorieApp).container
+                val vm: GoalDetailsViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { GoalDetailsViewModel(container.settings, container.weights, container.goals, container.today) }
+                    },
+                )
+                GoalDetailsScreen(vm, onBack = { if (nav.currentDestination?.route == GOAL_DETAILS) nav.popBackStack() })
             }
         }
     }

@@ -143,8 +143,9 @@ private fun Results(n: BodyNumbers, details: BodyDetails, currentGoal: Int, onUs
     if (calories != null) UseGoalButton(calories, currentGoal, onUse)
 }
 
+/** Shows "✓ Using" while the goal is already [calories]. */
 @Composable
-private fun UseGoalButton(calories: Int, currentGoal: Int, onUse: () -> Unit) {
+internal fun UseGoalButton(calories: Int, currentGoal: Int, onUse: () -> Unit) {
     val using = calories == currentGoal
     Button(
         onClick = onUse,
