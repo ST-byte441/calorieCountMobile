@@ -134,7 +134,11 @@ fun SettingsScreen(
                 saveLabel = "Save goal",
                 onSave = { vm.setGoal(goalText) },
             )
-            body?.let { SuggestedGoalSection(it, goal, onUse = vm::useSuggestedGoal, onOpenDetails = onOpenGoalDetails) }
+            SuggestedGoalSection(body, goal, onUse = vm::useSuggestedGoal, onOpenDetails = {
+                // The text it's about is gone on the way back, and the goal may have been changed there.
+                vm.clearGoalError()
+                onOpenGoalDetails()
+            })
             val savedWeightText = formatGoalWeight(settings.goalWeightLb)
             GoalField(
                 label = "Goal weight (lb, optional)",

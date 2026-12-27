@@ -100,6 +100,24 @@ class GoalSuggestionUiTest {
         assertNoUseButton()
     }
 
+    @Test fun usingItOnTheDetailsScreenClearsAnOldError() {
+        val error = "Enter a goal between 500 and 10,000 Calories."
+        seed(person, 169.3)
+        await("Use 1,790")
+        goalField.performTextReplacement("300")
+        tap("Save goal")
+        await(error)
+        tap("Change details")
+        await("Pace (lb a week)")
+        await("Use 1,790")
+        tap("Use 1,790")
+        await("✓ Using 1,790")
+        rule.onNode(hasContentDescription("Back")).performClick()
+        awaitSettings()
+        goalField.assert(hasText("1790"))
+        rule.onNode(hasText(error)).assertDoesNotExist()
+    }
+
     @Test fun matchingGoal() {
         seed(person, 169.3, goal = 1790)
         await("Your goal matches the suggestion.")
