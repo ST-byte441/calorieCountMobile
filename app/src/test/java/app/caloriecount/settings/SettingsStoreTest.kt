@@ -1,5 +1,10 @@
 package app.caloriecount.settings
 
+import java.time.LocalDate
+import app.caloriecount.domain.Pace
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.Sex
+import app.caloriecount.domain.BodyDetails
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -88,5 +93,28 @@ class SettingsStoreTest {
         val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
         ds.edit { it[stringPreferencesKey("theme")] = "NEON" }
         assertEquals(ThemeChoice.LIGHT, SettingsStore(ds).settings.first().theme)
+    }
+
+    private val body = BodyDetails(66, LocalDate.of(1995, 3, 4), Sex.FEMALE, ActivityLevel.ACTIVE, Pace.ONE_AND_HALF)
+
+    @Test
+    fun bodyDetailsRoundTrip() = runTest {
+        val s = store()
+        s.setBodyDetails(body)
+        assertEquals(body, s.settings.first().bodyDetails)
+        s.setBodyDetails(null)
+        assertNull(s.settings.first().bodyDetails)
+    }
+
+    @Test
+    fun unreadableBodyDetailsAreNull() = runTest {
+        val ds = PreferenceDataStoreFactory.create { File(tmp.root, "settings.preferences_pb") }
+        val s = SettingsStore(ds)
+        s.setBodyDetails(body)
+        ds.edit { it[stringPreferencesKey("body_sex")] = "UNKNOWN" }
+        assertNull(s.settings.first().bodyDetails)
+        s.setBodyDetails(body)
+        ds.edit { it[stringPreferencesKey("body_birthday")] = "soon" }
+        assertNull(s.settings.first().bodyDetails)
     }
 }

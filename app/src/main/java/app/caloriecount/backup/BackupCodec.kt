@@ -1,7 +1,11 @@
 package app.caloriecount.backup
 
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.HEIGHT_RANGE_IN
+import app.caloriecount.domain.Pace
 import app.caloriecount.domain.Serving
+import app.caloriecount.domain.Sex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,6 +13,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 sealed interface DecodeResult {
     data class Ok(val file: BackupFile) : DecodeResult
@@ -93,6 +98,15 @@ object BackupCodec {
 
         val gw = f.settings.goalWeightLb
         if (gw != null && !(gw.isFinite() && gw > 0)) return false
+
+        // The age isn't checked, or a backup would stop restoring as its owner gets older.
+        f.settings.bodyDetails?.let {
+            if (it.heightIn !in HEIGHT_RANGE_IN) return false
+            if (LocalDate.parse(it.birthday) > Instant.parse(f.exportedAt).atOffset(ZoneOffset.UTC).toLocalDate()) return false
+            Sex.valueOf(it.sex)
+            ActivityLevel.valueOf(it.activity)
+            Pace.valueOf(it.pace)
+        }
         return true
     }
 }

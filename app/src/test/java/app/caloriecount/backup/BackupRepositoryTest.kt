@@ -1,5 +1,9 @@
 package app.caloriecount.backup
 
+import app.caloriecount.domain.Pace
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.Sex
+import app.caloriecount.domain.BodyDetails
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -308,5 +312,33 @@ class BackupRepositoryTest {
         val db2 = newDb()
         BackupRepository(db2, newSettings("f2")).replaceAll((BackupCodec.decode(BackupCodec.encode(file)) as DecodeResult.Ok).file)
         assertEquals(serving, db2.foodDao().forDate(LocalDate.of(2026, 12, 10)).single().serving)
+    }
+
+    private val body = BodyDetails(66, LocalDate.of(1995, 3, 4), Sex.MALE, ActivityLevel.LIGHT, Pace.ONE)
+
+    private fun emptyFile(version: Int) = (BackupCodec.decode(
+        """{"formatVersion": $version, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [],
+            "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}""",
+    ) as DecodeResult.Ok).file
+
+    @Test fun bodyDetailsRoundTrip() = runTest {
+        val from = newSettings("body1").apply { setBodyDetails(body) }
+        val text = BackupCodec.encode(BackupRepository(newDb(), from).snapshot(now))
+        val to = newSettings("body2")
+        BackupRepository(newDb(), to).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
+        assertEquals(body, to.settings.first().bodyDetails)
+    }
+
+    @Test fun version5FileKeepsBodyDetails() = runTest {
+        val s = newSettings("body5").apply { setBodyDetails(body) }
+        BackupRepository(newDb(), s).replaceAll(emptyFile(5))
+        assertEquals(body, s.settings.first().bodyDetails)
+    }
+
+    @Test fun version6FileWithoutDetailsClearsThem() = runTest {
+        val s = newSettings("body6").apply { setBodyDetails(body) }
+        BackupRepository(newDb(), s).replaceAll(emptyFile(6))
+        assertEquals(null, s.settings.first().bodyDetails)
     }
 }

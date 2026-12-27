@@ -33,8 +33,8 @@ class BackupCodecTest {
     }
 
     @Test fun newerVersionRejected() {
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 6))))
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 6, "somethingNew": true}"""))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 7))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 7, "somethingNew": true}"""))
     }
 
     @Test fun format5AllowsSeveralWeighInsPerDate() {
@@ -129,5 +129,27 @@ class BackupCodecTest {
         assertEquals("calorie-tracker-backup-2026-12-12.json", backupFileName(d, auto = false))
         assertEquals("calorie-tracker-auto-2026-12-12.json", backupFileName(d, auto = true))
         assertFalse(backupFileName(d, true).startsWith("calorie-tracker-backup"))
+    }
+
+    private fun decodeBody(body: BodyDetailsDto): DecodeResult =
+        BackupCodec.decode(BackupCodec.encode(file().copy(settings = SettingsDto(175.0, true, body))))
+
+    private val body = BodyDetailsDto(66, "1995-03-04", "MALE", "LIGHT", "ONE")
+
+    @Test fun bodyDetailsRoundTrip() {
+        assertEquals(body, (decodeBody(body) as DecodeResult.Ok).file.settings.bodyDetails)
+    }
+
+    @Test fun badBodyDetailsRejected() {
+        val bad = listOf(
+            body.copy(heightIn = 47), body.copy(heightIn = 96), body.copy(birthday = "1995-02-30"),
+            body.copy(birthday = "2026-12-13"), body.copy(sex = "x"), body.copy(activity = "x"), body.copy(pace = "x"),
+        )
+        for (b in bad) assertEquals(b.toString(), DecodeResult.Invalid, decodeBody(b))
+    }
+
+    /** Otherwise a backup would stop restoring as its owner gets older. */
+    @Test fun bodyDetailsOfAnyAgeAccepted() {
+        assertTrue(decodeBody(body.copy(birthday = "1936-01-01")) is DecodeResult.Ok)
     }
 }
