@@ -30,6 +30,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caloriecount.backup.backupFileName
 import app.caloriecount.ui.weight.parseWeightInput
@@ -56,6 +60,7 @@ fun SettingsScreen(
     vm: SettingsViewModel,
     today: LocalDate,
     modifier: Modifier = Modifier,
+    onOpenGoalDetails: () -> Unit = {},
     updateSection: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -64,6 +69,7 @@ fun SettingsScreen(
     val goal by vm.currentGoal.collectAsStateWithLifecycle()
     val goalError by vm.goalError.collectAsStateWithLifecycle()
     val goalWeightError by vm.goalWeightError.collectAsStateWithLifecycle()
+    val body by vm.body.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val apiKeyLabel by vm.apiKeyLabel.collectAsStateWithLifecycle()
     val importState by vm.importState.collectAsStateWithLifecycle()
@@ -74,6 +80,13 @@ fun SettingsScreen(
         mutableStateOf(formatGoalWeight(settings.goalWeightLb))
     }
     var editingKey by remember { mutableStateOf(false) }
+
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, vm) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.onResume() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -121,6 +134,11 @@ fun SettingsScreen(
                 saveLabel = "Save goal",
                 onSave = { vm.setGoal(goalText) },
             )
+            SuggestedGoalSection(body, goal, onUse = vm::useSuggestedGoal, onOpenDetails = {
+                // The text it's about is gone on the way back, and the goal may have been changed there.
+                vm.clearGoalError()
+                onOpenGoalDetails()
+            })
             val savedWeightText = formatGoalWeight(settings.goalWeightLb)
             GoalField(
                 label = "Goal weight (lb, optional)",

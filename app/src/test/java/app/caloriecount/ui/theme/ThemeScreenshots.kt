@@ -34,7 +34,11 @@ import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.Pace
 import app.caloriecount.domain.Serving
+import app.caloriecount.domain.Sex
 import app.caloriecount.settings.Handedness
 import app.caloriecount.settings.ThemeChoice
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +69,8 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
 
     /** The settings file outlives each test, so the next one would start left-handed. */
     @After fun resetSettings() {
+        val c = container
+        runBlocking(Dispatchers.IO) { c.settings.setBodyDetails(null) }
         handedness(Handedness.RIGHT)
         theme(ThemeChoice.LIGHT)
     }
@@ -229,6 +235,20 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
     fun settingsNarrowLargeText() { tap("Settings"); save("settings-narrow-large-text") }
 
     @Test fun settings() { tap("Settings"); save("settings") }
+
+    @Test fun suggestedGoal() {
+        val c = container
+        runBlocking(Dispatchers.IO) {
+            c.settings.setBodyDetails(BodyDetails(66, today.minusYears(31), Sex.MALE, ActivityLevel.LIGHT, Pace.ONE))
+            c.weights.add(today, 400, 169.3)
+        }
+        tap("Settings")
+        await("Use 1,790")
+        save("settings-suggested-goal")
+        tap("Change details")
+        await("Pace (lb a week)")
+        save("goal-details")
+    }
 
     @Test fun sortMenu() { seed(folders = false); tap("Sort"); await("Time added"); saveWindowWith("Time added", "sort-menu") }
     @Test fun addFoodSheet() { tap("+ Add food"); await("Enter calories"); saveWindowWith("Enter calories", "add-food-sheet") }

@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val monthDay = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-private val fullDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+internal val fullDate: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 fun shouldShowBackupBanner(s: AppSettings): Boolean = s.lastBackupError != null && !s.backupBannerDismissed
 

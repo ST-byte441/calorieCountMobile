@@ -58,6 +58,8 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 - **Re-estimate:** correct a folder ("the pizza was 3 slices") and the AI redoes its foods. Undo restores them.
 - **Suggestions:** quickly add foods you've logged before, and hide ones you don't want to see.
 - **Daily goal:** see each day's food against your goal. Earlier days keep the goal they had.
+- **Suggested goal:** enter your height, birthday, sex and activity in **Settings** to see your BMI and a daily goal for
+  losing 0.5 to 2 lb a week, based on your latest weigh-in. Your goal only changes if you tap to use it.
 - **Fast days:** mark a day as a fast so it isn't counted as a day you forgot to log.
 - **Calendar:** tap the date to jump to any day, and see which days you logged, fasted or forgot.
 - **Weight log:** log your weight in pounds, as many times a day as you like, each with its time. A scale shows the
@@ -74,7 +76,8 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
   check, turn off **Check automatically** in **Settings**.
 - Your API key is stored encrypted on your phone and is never included in backups.
 - If Android's own backup is turned on, it can include your food log and settings.
-- Exported backup files aren't encrypted, so keep them somewhere private.
+- Exported backup files aren't encrypted, so keep them somewhere private. They include your birthday and other details if
+  you've entered them.
 
 ## File structure
 

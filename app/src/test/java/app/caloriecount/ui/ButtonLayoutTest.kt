@@ -13,14 +13,24 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
+import app.caloriecount.CalorieApp
 import app.caloriecount.MainActivity
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.Pace
+import app.caloriecount.domain.Sex
 import app.caloriecount.settings.ThemeChoice
+import app.caloriecount.ui.settings.label
 import app.caloriecount.ui.theme.label
 import app.caloriecount.ui.update.UpdateBanner
 import app.caloriecount.update.Release
 import app.caloriecount.update.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 /** Button labels must stay on one line; a squeezed button stacks its letters vertically. */
 @OptIn(ExperimentalTestApi::class)
@@ -51,7 +62,9 @@ class ButtonLayoutTest {
         assertTrue("missing buttons in ${labels.keys}", labels.keys.containsAll(expected.toList()))
         // Theme names may wrap between words; ThemePickerTest covers them.
         val themes = ThemeChoice.entries.map { it.label }
-        assertEquals("labels that wrap", emptyMap<String, Int>(), labels.filter { (label, lines) -> lines > 1 && label !in themes })
+        // A full-width row in the goal details, not a button, and some are too long for one line.
+        val activities = ActivityLevel.entries.map { it.label }
+        assertEquals("labels that wrap", emptyMap<String, Int>(), labels.filter { (label, lines) -> lines > 1 && label !in themes && label !in activities })
     }
 
     private fun openManualEntry() {
@@ -96,5 +109,38 @@ class ButtonLayoutTest {
             rule.activity.setContent { MaterialTheme { UpdateBanner(UpdateState.Available(release), {}, {}, {}, {}) } }
         }
         assertButtonsOnOneLine("Later", "Update")
+    }
+
+    /** Clears what a test saved, because the settings file outlives it. */
+    @After fun resetBody() {
+        val c = (rule.activity.application as CalorieApp).container
+        runBlocking(Dispatchers.IO) { c.settings.setBodyDetails(null) }
+    }
+
+    private fun seedSuggestion() {
+        val c = (rule.activity.application as CalorieApp).container
+        val today = LocalDate.now()
+        runBlocking(Dispatchers.IO) {
+            c.settings.setBodyDetails(BodyDetails(66, today.minusYears(31), Sex.MALE, ActivityLevel.LIGHT, Pace.ONE))
+            c.weights.add(today, 400, 169.3)
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun suggestedGoalNarrowLargeText() {
+        seedSuggestion()
+        openTab("Settings")
+        rule.waitUntilAtLeastOneExists(hasText("Use 1,790"), 10_000)
+        assertButtonsOnOneLine("Use 1,790", "Change details")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.3f)
+    fun goalDetailsNarrowLargeText() {
+        seedSuggestion()
+        openTab("Settings")
+        rule.waitUntilAtLeastOneExists(hasText("Change details"), 10_000)
+        rule.onNodeWithText("Change details").performScrollTo().performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Pace (lb a week)"), 10_000)
+        assertButtonsOnOneLine("Use 1,790", "Male", "Female", "0.5", "1.5")
     }
 }

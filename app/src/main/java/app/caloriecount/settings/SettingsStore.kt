@@ -5,14 +5,21 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.Pace
+import app.caloriecount.domain.Sex
 import app.caloriecount.update.Release
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.time.DateTimeException
 import java.time.Instant
+import java.time.LocalDate
 
 /** Which hand the owner uses. The drag handle on Today goes on the other side, away from the thumb. */
 enum class Handedness { RIGHT, LEFT }
@@ -36,6 +43,8 @@ data class AppSettings(
     val handedness: Handedness = Handedness.RIGHT,
     /** Kept on the phone only; not in backups. */
     val theme: ThemeChoice = ThemeChoice.LIGHT,
+    /** For the goal suggestion. Null until all of them are filled in. */
+    val bodyDetails: BodyDetails? = null,
 )
 
 /** DataStore file name; backup rules reference datastore/settings.preferences_pb. */
@@ -58,6 +67,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             },
             handedness = p[HANDEDNESS]?.let { v -> Handedness.entries.firstOrNull { it.name == v } } ?: Handedness.RIGHT,
             theme = p[THEME]?.let { v -> ThemeChoice.entries.firstOrNull { it.name == v } } ?: ThemeChoice.LIGHT,
+            bodyDetails = readBodyDetails(p),
         )
     }
 
@@ -115,6 +125,30 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[THEME] = choice.name }
     }
 
+    suspend fun setBodyDetails(details: BodyDetails?) {
+        dataStore.edit {
+            if (details == null) {
+                listOf(BODY_HEIGHT, BODY_BIRTHDAY, BODY_SEX, BODY_ACTIVITY, BODY_PACE).forEach { key -> it.remove(key) }
+            } else {
+                it[BODY_HEIGHT] = details.heightIn
+                it[BODY_BIRTHDAY] = details.birthday.toString()
+                it[BODY_SEX] = details.sex.name
+                it[BODY_ACTIVITY] = details.activity.name
+                it[BODY_PACE] = details.pace.name
+            }
+        }
+    }
+
+    private fun readBodyDetails(p: Preferences): BodyDetails? {
+        return BodyDetails(
+            heightIn = p[BODY_HEIGHT] ?: return null,
+            birthday = try { LocalDate.parse(p[BODY_BIRTHDAY] ?: return null) } catch (_: DateTimeException) { return null },
+            sex = Sex.entries.firstOrNull { it.name == p[BODY_SEX] } ?: return null,
+            activity = ActivityLevel.entries.firstOrNull { it.name == p[BODY_ACTIVITY] } ?: return null,
+            pace = Pace.entries.firstOrNull { it.name == p[BODY_PACE] } ?: return null,
+        )
+    }
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
@@ -129,5 +163,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val BANNER_DISMISSED = booleanPreferencesKey("backup_banner_dismissed")
         val HANDEDNESS = stringPreferencesKey("handedness")
         val THEME = stringPreferencesKey("theme")
+        val BODY_HEIGHT = intPreferencesKey("body_height_in")
+        val BODY_BIRTHDAY = stringPreferencesKey("body_birthday")
+        val BODY_SEX = stringPreferencesKey("body_sex")
+        val BODY_ACTIVITY = stringPreferencesKey("body_activity")
+        val BODY_PACE = stringPreferencesKey("body_pace")
     }
 }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.WorkManager
 import app.caloriecount.backup.BackupRepository
 import app.caloriecount.backup.BackupScheduler
+import app.caloriecount.data.BodyRepository
 import app.caloriecount.data.DayRepository
 import app.caloriecount.data.FolderRepository
 import app.caloriecount.data.OrderRepository
@@ -77,6 +78,7 @@ class AppContainer(
     }
     val goals: GoalRepository by lazy { GoalRepository(db, today) }
     val weights: WeightRepository by lazy { WeightRepository(db) }
+    val body: BodyRepository by lazy { BodyRepository(settings, weights) }
     val settings: SettingsStore by lazy { SettingsStore(appContext.settingsDataStore) }
     val apiKeys: ApiKeyStore by lazy {
         apiKeysOverride ?: KeystoreApiKeyStore(

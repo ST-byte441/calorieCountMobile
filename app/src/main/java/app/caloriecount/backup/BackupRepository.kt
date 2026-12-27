@@ -10,7 +10,11 @@ import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.FoodTag
 import app.caloriecount.data.db.HiddenSuggestion
 import app.caloriecount.data.db.WeightLog
+import app.caloriecount.domain.ActivityLevel
+import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.Pace
 import app.caloriecount.domain.STARTER_TAGS
+import app.caloriecount.domain.Sex
 import app.caloriecount.domain.timeAddedPositions
 import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.flow.first
@@ -47,7 +51,10 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                 weights = db.weightDao().all().map { WeightDto(it.date.toString(), it.weightLb, it.minuteOfDay?.let(::minuteToTime)) },
                 goals = db.goalDao().all().map { GoalDto(it.effectiveFrom.toString(), it.calories) },
                 hiddenSuggestions = db.suggestionDao().allHidden().map { it.normalizedName },
-                settings = SettingsDto(s.goalWeightLb, s.autoBackupEnabled),
+                settings = SettingsDto(
+                    s.goalWeightLb, s.autoBackupEnabled,
+                    s.bodyDetails?.let { BodyDetailsDto(it.heightIn, it.birthday.toString(), it.sex.name, it.activity.name, it.pace.name) },
+                ),
                 foodFolders = db.folderDao().all().map { FoodFolderDto(it.id, it.date.toString(), it.name, it.createdAt.toString(), it.position) },
                 foodTags = db.tagDao().all().map { FoodTagDto(it.id, it.emoji, it.name, it.position) },
             )
@@ -116,6 +123,15 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
         try {
             settings.setGoalWeight(file.settings.goalWeightLb)
             settings.setAutoBackupEnabled(file.settings.autoBackupEnabled)
+            // Older files say nothing about body details, so the ones on the phone stay.
+            if (file.formatVersion >= 6) {
+                settings.setBodyDetails(file.settings.bodyDetails?.let {
+                    BodyDetails(
+                        it.heightIn, LocalDate.parse(it.birthday), Sex.valueOf(it.sex),
+                        ActivityLevel.valueOf(it.activity), Pace.valueOf(it.pace),
+                    )
+                })
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
