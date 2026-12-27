@@ -60,7 +60,8 @@ class GoalDetailsScreenTest {
         val today = Today { date }
         val vm = GoalDetailsViewModel(store, weights, GoalRepository(db, today), today)
         rule.runOnUiThread { rule.activity.setContent { CalorieTheme { GoalDetailsScreen(vm, onBack = { backs++ }) } } }
-        await("Suggest a goal")
+        // The title shows before the saved details have loaded, so wait for a field.
+        await("Birthday")
     }
 
     private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text), 10_000)
