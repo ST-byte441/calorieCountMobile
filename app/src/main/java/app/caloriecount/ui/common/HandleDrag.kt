@@ -150,12 +150,12 @@ fun DragAutoScroll(state: HandleDragState<*, *>) {
     }
 }
 
-/** The copy of the dragged item that follows the finger. */
+/** The copy of the dragged item that follows the finger. [width] is narrower for short rows, where it would hide the insert line. */
 @Composable
-fun DraggedCopy(state: HandleDragState<*, *>, content: @Composable RowScope.() -> Unit) {
+fun DraggedCopy(state: HandleDragState<*, *>, width: Modifier = Modifier.fillMaxWidth(), content: @Composable RowScope.() -> Unit) {
     val lift = with(LocalDensity.current) { 56.dp.toPx() }
     Surface(
-        Modifier.offset { IntOffset(0, (state.position.y - lift).roundToInt()) }.fillMaxWidth().clearAndSetSemantics {},
+        Modifier.offset { IntOffset(0, (state.position.y - lift).roundToInt()) }.then(width).clearAndSetSemantics {},
         shape = MaterialTheme.shapes.medium, shadowElevation = 8.dp, color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)

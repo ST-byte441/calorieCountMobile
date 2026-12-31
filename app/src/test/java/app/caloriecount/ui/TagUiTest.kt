@@ -46,6 +46,8 @@ class TagUiTest {
         tap("Settings")
         scrollTap("Manage tags")
         await("Add group")
+        tap("Entrees")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("+ Add to Entrees"))
         tap("+ Add to Entrees")
         rule.onNode(hasText("Name") and hasSetTextAction()).performTextInput("Udon")
         rule.onNodeWithContentDescription("Emoji 🍝").performClick()
@@ -77,6 +79,8 @@ class TagUiTest {
     @Test fun editTagInsidePopupKeepsPopupOpen() {
         tap("Settings")
         scrollTap("Manage tags")
+        await("Add group")
+        tap("Beverages")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("☕ Coffee & tea"))
         tap("☕ Coffee & tea")
         await("Edit tag")
@@ -101,6 +105,7 @@ class TagUiTest {
         tap("Settings")
         scrollTap("Manage tags")
         await("Add group")
+        tap("Other")
         rule.onNode(hasText("Add group") and hasClickAction()).assertIsDisplayed()
     }
 

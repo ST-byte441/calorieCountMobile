@@ -189,7 +189,7 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
-        TagsSection(tags, tagGroups, vm)
+        TagsSection(tags, tagGroups, vm, handleOnLeft = settings.handedness == Handedness.RIGHT)
 
         HorizontalDivider()
         Text("Backup", style = MaterialTheme.typography.titleMedium)

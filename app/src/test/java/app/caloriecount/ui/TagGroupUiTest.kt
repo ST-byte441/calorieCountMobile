@@ -1,9 +1,13 @@
 package app.caloriecount.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.click
@@ -13,9 +17,11 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,17 +38,20 @@ import app.caloriecount.MainActivity
 import app.caloriecount.data.NewEntry
 import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.EntrySource
+import app.caloriecount.settings.Handedness
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.LocalDate
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -72,6 +81,28 @@ class TagGroupUiTest {
         tap(text)
     }
 
+    private fun heading(name: String) = rule.onNode(hasText(name) and hasStateDescription("Open") or (hasText(name) and hasStateDescription("Closed")))
+
+    /** Opens or closes a group by its heading. */
+    private fun fold(name: String) {
+        list().performScrollToNode(hasText(name) and hasClickAction())
+        heading(name).performClick()
+    }
+
+    private fun window() = rule.onNode(isRoot() and hasAnyDescendant(hasText("Add group")))
+    private fun touch(block: TouchInjectionScope.() -> Unit) = window().performTouchInput(block)
+    private fun handle(name: String) = rule.onNodeWithContentDescription("Reorder $name").fetchSemanticsNode().boundsInRoot.center
+    private fun row(text: String): Rect = rule.onNode(hasText(text) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+    private fun above(text: String) = row(text).let { Offset(it.center.x, it.top + 6f) }
+    private fun below(text: String) = row(text).let { Offset(it.center.x, it.bottom - 6f) }
+
+    /** [handle] is a tag's name, or "group" and a group's. */
+    private fun drag(handle: String, to: Offset) {
+        val from = handle(handle)
+        touch { down(from); repeat(5) { moveBy((to - from) / 5f) }; up() }
+        rule.waitForIdle()
+    }
+
     private fun options(group: String, action: String) {
         list().performScrollToNode(hasContentDescription("Options for $group"))
         rule.onNodeWithContentDescription("Options for $group").performClick()
@@ -99,8 +130,150 @@ class TagGroupUiTest {
         add("🍚", "Rice", mains); add("🍲", "Soup", sides); add("🥟", "Pizza")
     }
 
-    @Test fun addToGroupOpensOnThatGroup() {
+    /** The settings file outlives each test. */
+    @After fun backToRightHanded() {
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.RIGHT) }
+    }
+
+    @Test fun groupsStartClosedAndFold() {
         small(); openTags()
+        rule.onNode(hasText("🍚 Rice")).assertDoesNotExist()
+        rule.onNode(hasText("🥟 Pizza")).assertDoesNotExist()
+        fold("Mains")
+        await("🍚 Rice")
+        rule.onNode(hasText("🍲 Soup")).assertDoesNotExist()
+        fold("Mains")
+        rule.waitUntilDoesNotExist(hasText("🍚 Rice"), 5_000)
+        fold("Other")
+        await("🥟 Pizza")
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.waitUntilDoesNotExist(hasText("Add group"), 5_000)
+        openTags()
+        rule.onNode(hasText("🥟 Pizza")).assertDoesNotExist()
+    }
+
+    @Test fun headingsShowTheirCount() {
+        small()
+        tags { addGroup("Empty"); add("🍝", "Pasta", observeGroups().first()[0].id); Unit }
+        openTags()
+        rule.onNode(hasText("Mains") and hasText("2 tags")).assertIsDisplayed()
+        rule.onNode(hasText("Sides") and hasText("1 tag")).assertIsDisplayed()
+        rule.onNode(hasText("Empty") and hasText("No tags")).assertIsDisplayed()
+    }
+
+    @Test fun dragReordersTagsInTheirGroup() {
+        small()
+        tags { val mains = observeGroups().first()[0].id; add("🍝", "Pasta", mains); add("🍔", "Burger", mains) }
+        openTags(); fold("Mains")
+        drag("Rice", below("🍔 Burger"))
+        awaitGroups("Mains: Pasta, Burger, Rice", "Sides: Soup", "Other: Pizza")
+        rule.waitForIdle()
+        drag("Rice", above("🍔 Burger"))
+        awaitGroups("Mains: Pasta, Rice, Burger", "Sides: Soup", "Other: Pizza")
+    }
+
+    @Test fun dragNeverMovesATagToAnotherGroup() {
+        small(); openTags(); fold("Mains"); fold("Sides"); fold("Other")
+        for (to in listOf(above("🍲 Soup"), below("🍲 Soup"), below("🥟 Pizza"), row("Sides").center, Offset(300f, 5f))) drag("Rice", to)
+        awaitGroups("Mains: Rice", "Sides: Soup", "Other: Pizza")
+        rule.onNode(hasText("Edit tag")).assertDoesNotExist()
+    }
+
+    @Test fun dragReordersClosedGroups() {
+        small(); openTags()
+        drag("group Sides", above("Mains"))
+        awaitGroups("Sides: Soup", "Mains: Rice", "Other: Pizza")
+        rule.waitForIdle()
+        drag("group Sides", below("Other")) // Other stays last
+        awaitGroups("Mains: Rice", "Sides: Soup", "Other: Pizza")
+    }
+
+    @Test fun dragMovesAGroupPastAWholeOpenGroup() {
+        small(); openTags(); fold("Mains"); fold("Sides")
+        drag("group Sides", above("🍚 Rice"))
+        awaitGroups("Sides: Soup", "Mains: Rice", "Other: Pizza")
+    }
+
+    @Test fun dragToTheEdgeScrolls() {
+        openTags(); fold("Entrees"); fold("Sides")
+        list().performScrollToNode(hasText("🍚 Rice"))
+        val from = handle("Rice")
+        val bottom = list().fetchSemanticsNode().boundsInRoot.bottom - 10f
+        touch { down(from); repeat(5) { moveBy(Offset(0f, (bottom - from.y) / 5f)) } }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.onNode(hasText("🥔 Potatoes")).assertIsDisplayed()
+        touch { cancel() }
+        val names = tags { observeAll().first().take(2).map { it.name } }
+        assertEquals(listOf("Rice", "Noodles"), names)
+    }
+
+    @Test fun touchingAHandleChangesNothing() {
+        small(); openTags(); fold("Mains")
+        for (h in listOf("Rice", "group Sides")) { val at = handle(h); touch { down(at); up() } }
+        rule.waitForIdle()
+        awaitGroups("Mains: Rice", "Sides: Soup", "Other: Pizza")
+        rule.onNode(hasText("Edit tag")).assertDoesNotExist()
+        rule.onNode(hasText("🍲 Soup")).assertDoesNotExist()
+    }
+
+    @Test fun swipingFromATagScrolls() {
+        openTags(); fold("Entrees"); fold("Sides")
+        val before = tags { observeAll().first() }
+        val from = row("🥗 Vegetables").center
+        touch { down(from); repeat(10) { moveBy(Offset(0f, -60f)) }; up() }
+        rule.waitForIdle()
+        rule.onNode(hasText("🍚 Rice")).assertIsNotDisplayed()
+        assertEquals(before, tags { observeAll().first() })
+    }
+
+    @Test fun changingTheGroupOpensTheNewOne() {
+        small(); openTags(); fold("Other")
+        listTap("🥟 Pizza")
+        await("Edit tag")
+        rule.onNode(hasText("Group") and hasText("Other")).performClick()
+        rule.onNode(hasText("Mains") and hasClickAction() and hasAnyAncestor(isPopup())).performClick()
+        tap("Save")
+        await("+ Add to Mains")
+        rule.onNode(hasText("🥟 Pizza")).assertIsDisplayed()
+    }
+
+    @Test fun deletingAGroupLeavesOtherClosed() {
+        small(); openTags()
+        options("Sides", "Delete")
+        await("Delete Sides?")
+        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog()) and
+            !hasAnyAncestor(hasScrollToNodeAction())).performClick()
+        rule.waitUntilExactlyOneExists(hasText("Other") and hasText("2 tags"), 5_000)
+        rule.waitForIdle()
+        rule.onNode(hasText("🍲 Soup")).assertDoesNotExist()
+    }
+
+    @Test fun leftHandedPutsTheHandlesOnTheRight() {
+        small(); openTags(); fold("Mains")
+        assertTrue(handle("Rice").x < row("🍚 Rice").center.x && handle("group Mains").x < row("Mains").left)
+        val settings = container.settings
+        runBlocking(Dispatchers.IO) { settings.setHandedness(Handedness.LEFT) }
+        rule.waitUntil(5_000) { handle("Rice").x > row("🍚 Rice").center.x }
+        assertTrue(handle("group Mains").x > row("Mains").right)
+    }
+
+    @Test fun screenReadersCanMoveTagsAndGroups() {
+        small()
+        tags { add("🍝", "Pasta", observeGroups().first()[0].id); Unit }
+        openTags(); fold("Mains")
+        fun act(text: String, label: String) = rule.onNode(hasText(text) and hasClickAction()).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].single { it.label == label }.action()
+        rule.runOnUiThread { act("🍚 Rice", "Move down") }
+        awaitGroups("Mains: Pasta, Rice", "Sides: Soup", "Other: Pizza")
+        rule.runOnUiThread { act("Sides", "Move up") }
+        awaitGroups("Sides: Soup", "Mains: Pasta, Rice", "Other: Pizza")
+        assertTrue(rule.onNode(hasText("Other") and hasClickAction()).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).isNullOrEmpty())
+    }
+
+    @Test fun addToGroupOpensOnThatGroup() {
+        small(); openTags(); fold("Sides")
         listTap("+ Add to Sides")
         await("Add tag")
         rule.onNode(hasText("Group") and hasText("Sides")).assertExists()
@@ -112,7 +285,7 @@ class TagGroupUiTest {
     }
 
     @Test fun editorChangesTheGroup() {
-        small(); openTags()
+        small(); openTags(); fold("Other")
         listTap("🥟 Pizza")
         await("Edit tag")
         rule.onNode(hasText("Group") and hasText("Other")).performClick()
@@ -129,28 +302,20 @@ class TagGroupUiTest {
         await("You already have a group with that name.")
         rule.onNode(hasText("Name") and hasSetTextAction()).performTextReplacement("Breakfast")
         tap("Save")
-        await("+ Add to Breakfast")
+        await("Breakfast")
         options("Sides", "Rename")
         rule.onNode(hasText("Name") and hasSetTextAction()).performTextReplacement("Extras")
         tap("Save")
-        await("+ Add to Extras")
-        rule.onNodeWithContentDescription("Move group Extras up").performClick()
+        await("Extras")
+        drag("group Extras", above("Mains"))
         awaitGroups("Extras: Soup", "Mains: Rice", "Other: Pizza")
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Move group Extras up").assertIsNotEnabled()
         options("Extras", "Delete")
         await("Delete Extras?")
         await("Its tags will move to Other")
         rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog()) and
             !hasAnyAncestor(hasScrollToNodeAction())).performClick()
         awaitGroups("Mains: Rice", "Other: Pizza, Soup")
-    }
-
-    @Test fun arrowsStopAtTheGroupsEnds() {
-        small(); openTags()
-        list().performScrollToNode(hasContentDescription("Move Soup up"))
-        rule.onNodeWithContentDescription("Move Soup up").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Move Soup down").assertIsNotEnabled()
     }
 
     @Test fun suggestedTagsAddOnlyTheTickedOnes() {
@@ -165,6 +330,7 @@ class TagGroupUiTest {
         tap("🍟 Fries")
         tap("Add")
         awaitGroups("Mains: Rice", "Sides: Soup, Fries", "Other: Pizza")
+        await("🍟 Fries") // its group was closed
     }
 
     @Test fun suggestedTagsHiddenWhenNoneAreMissing() {
@@ -186,15 +352,14 @@ class TagGroupUiTest {
     @Test fun controlsFitOnANarrowPhoneWithLargeText() {
         small()
         tags { add("🍫", "Chocolate & candy from the corner shop", observeGroups().first()[1].id); Unit }
-        openTags()
+        openTags(); fold("Sides")
         val name = "Chocolate & candy from the corner shop"
         list().performScrollToNode(hasText("🍫 $name"))
-        for (d in listOf("Move $name up", "Move $name down", "Delete $name")) rule.onNodeWithContentDescription(d).assertIsDisplayed()
+        for (d in listOf("Reorder $name", "Delete $name")) rule.onNodeWithContentDescription(d).assertIsDisplayed()
         val screen = rule.activity.resources.displayMetrics.widthPixels
         val delete = rule.onNodeWithContentDescription("Delete $name").fetchSemanticsNode().boundsInWindow
         assert(delete.right <= screen && delete.width > 0) { "$delete outside $screen" }
-        // On the name: the middle of the row is an arrow here.
-        rule.onNode(hasText("🍫 $name") and hasClickAction()).performTouchInput { click(centerLeft + Offset(40f, 0f)) }
+        rule.onNode(hasText("🍫 $name") and hasClickAction()).performTouchInput { click(Offset(centerX, 40f)) }
         await("Edit tag")
         for (t in listOf("Name", "Group", "Or use another emoji from your keyboard", "Save")) {
             rule.onNode(hasText(t) and hasClickAction()).assertIsDisplayed()
@@ -203,12 +368,13 @@ class TagGroupUiTest {
 
     @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
     @Test fun largeTextDoesNotSplitWords() {
-        openTags()
-        list().performScrollToNode(hasText("🥗 Vegetables"))
-        val layouts = mutableListOf<TextLayoutResult>()
-        rule.onNode(hasText("🥗 Vegetables"), useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(1, layouts.single().lineCount)
+        openTags(); fold("Entrees")
+        for (text in listOf("🥗 Vegetables", "Beverages")) {
+            list().performScrollToNode(hasText(text))
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNode(hasText(text), useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(text, 1, layouts.single().lineCount)
+        }
     }
 
     @Test fun foodPickerShowsGroupHeadings() {
