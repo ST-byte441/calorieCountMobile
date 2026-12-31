@@ -31,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.caloriecount.R
 import app.caloriecount.data.db.FoodEntry
+import app.caloriecount.ui.common.ReorderHandle
+import app.caloriecount.ui.common.dragHandle
+import app.caloriecount.ui.common.moveActions
 import app.caloriecount.ui.format.formatCalories
 import app.caloriecount.ui.theme.Fill
 import app.caloriecount.ui.theme.LocalAppStyle
@@ -65,7 +68,7 @@ fun FoodRow(
             .semantics { customActions = listOf(CustomAccessibilityAction("Move to folder") { onMove(); true }) + moveActions(onMoveBy) },
     ) {
         Row(Modifier.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (handleOnLeft) DragHandle(entry.name, handleModifier)
+            if (handleOnLeft) ReorderHandle("Reorder or group ${entry.name}", handleModifier)
             // The amount gets a line of its own, so it fits under long names on narrow screens.
             Row(Modifier.weight(1f)) {
                 if (tagEmoji != null) Text(tagEmoji, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
@@ -89,7 +92,7 @@ fun FoodRow(
                     }
                 }
             }
-            if (!handleOnLeft) DragHandle(entry.name, handleModifier)
+            if (!handleOnLeft) ReorderHandle("Reorder or group ${entry.name}", handleModifier)
         }
         when (rows) {
             RowStyle.Divided -> HorizontalDivider()
@@ -111,20 +114,4 @@ private fun FoodMenu(name: String, onEdit: () -> Unit, onMove: () -> Unit, onDel
             }
         }
     }
-}
-
-/** "Move up" and "Move down", for screen readers in place of dragging. */
-internal fun moveActions(onMoveBy: (Int) -> Unit) = listOf(
-    CustomAccessibilityAction("Move up") { onMoveBy(-1); true },
-    CustomAccessibilityAction("Move down") { onMoveBy(1); true },
-)
-
-/** The ⠿ at the start or end of a row. A node of its own, so it can be found and labelled apart from the row. */
-@Composable
-internal fun DragHandle(name: String, handleModifier: Modifier) {
-    Icon(
-        painterResource(R.drawable.ic_drag_handle), contentDescription = "Reorder or group $name",
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = handleModifier.semantics(mergeDescendants = true) {}.size(48.dp).padding(12.dp),
-    )
 }
