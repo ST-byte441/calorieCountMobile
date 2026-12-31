@@ -9,9 +9,11 @@ import app.caloriecount.backup.SettingsRestoreException
 import app.caloriecount.data.BodyRepository
 import app.caloriecount.data.BodyState
 import app.caloriecount.data.GoalRepository
+import app.caloriecount.data.GroupResult
 import app.caloriecount.data.TagRepository
 import app.caloriecount.data.TagResult
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.domain.Today
 import app.caloriecount.settings.ApiKeyStore
 import app.caloriecount.settings.AppSettings
@@ -49,7 +51,7 @@ class SettingsViewModel(
     bodyRepo: BodyRepository,
     private val today: Today,
     private val now: () -> Instant = Instant::now,
-) : ViewModel() {
+) : ViewModel(), TagActions {
     val settings: StateFlow<AppSettings> =
         settingsStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
@@ -64,13 +66,26 @@ class SettingsViewModel(
     val tags: StateFlow<List<FoodTag>> =
         tagRepo.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val tagGroups: StateFlow<List<FoodTagGroup>> =
+        tagRepo.observeGroups().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** [id] null adds a tag. The result is for the dialog to show; OK means it was saved. */
-    suspend fun saveTag(id: Long?, emoji: String, name: String, groupId: Long?): TagResult =
+    override suspend fun saveTag(id: Long?, emoji: String, name: String, groupId: Long?): TagResult =
         if (id == null) tagRepo.add(emoji, name, groupId) else tagRepo.update(id, emoji, name, groupId)
 
-    fun deleteTag(id: Long) { viewModelScope.launch { tagRepo.delete(id) } }
+    override fun deleteTag(id: Long) { viewModelScope.launch { tagRepo.delete(id) } }
 
-    fun moveTag(id: Long, delta: Int) { viewModelScope.launch { tagRepo.moveBy(id, delta) } }
+    override fun moveTag(id: Long, delta: Int) { viewModelScope.launch { tagRepo.moveBy(id, delta) } }
+
+    override fun addSuggestedTags(names: Set<String>) { viewModelScope.launch { tagRepo.addSuggested(names) } }
+
+    /** [id] null adds a group. */
+    override suspend fun saveTagGroup(id: Long?, name: String): GroupResult =
+        if (id == null) tagRepo.addGroup(name) else tagRepo.renameGroup(id, name)
+
+    override fun deleteTagGroup(id: Long) { viewModelScope.launch { tagRepo.deleteGroup(id) } }
+
+    override fun moveTagGroup(id: Long, delta: Int) { viewModelScope.launch { tagRepo.moveGroupBy(id, delta) } }
 
     private val _apiKeyLabel = MutableStateFlow(maskApiKey(apiKeys.get()))
     /** "Saved ••••1234" or null when no key is stored. */

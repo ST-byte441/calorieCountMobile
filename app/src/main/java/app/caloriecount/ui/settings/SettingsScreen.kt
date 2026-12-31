@@ -71,6 +71,7 @@ fun SettingsScreen(
     val goalWeightError by vm.goalWeightError.collectAsStateWithLifecycle()
     val body by vm.body.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
+    val tagGroups by vm.tagGroups.collectAsStateWithLifecycle()
     val apiKeyLabel by vm.apiKeyLabel.collectAsStateWithLifecycle()
     val importState by vm.importState.collectAsStateWithLifecycle()
     val exportMessage by vm.exportMessage.collectAsStateWithLifecycle()
@@ -188,7 +189,7 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
-        TagsSection(tags, onSave = { id, e, n -> vm.saveTag(id, e, n, tags.firstOrNull { it.id == id }?.groupId) }, onDelete = vm::deleteTag, onMove = vm::moveTag)
+        TagsSection(tags, tagGroups, vm)
 
         HorizontalDivider()
         Text("Backup", style = MaterialTheme.typography.titleMedium)

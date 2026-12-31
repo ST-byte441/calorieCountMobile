@@ -52,7 +52,7 @@ it can spend your credits. If it leaks, delete it on the API keys page and creat
 - **Amounts:** use + and − on an entry when you have more of the same thing.
 - **Folders:** drag a food by its handle and onto another to group them, such as a restaurant dinner, and see the calories for the whole folder.
 - **Reordering and sorting:** drag by the handle to put today's foods in any order. The order is kept. **Sort** by time added, category, calories or name, and Undo it.
-- **Tags:** give foods an emoji category in **Settings → Manage tags**. The app remembers a food's tag, and the AI picks from your tags.
+- **Tags:** give foods an emoji category, and keep tags in groups such as Entrees and Sides, in **Settings → Manage tags**. The app remembers a food's tag, and the AI picks from your tags.
 - **Left or right hand:** choose your hand in **Settings**, and the drag handle moves to the other side so your thumb doesn't pick up a food by accident.
 - **Themes:** pick Light, Dark, Refined Lavender, Warm Editorial or Airy Glass in **Settings**, or match your phone.
 - **Re-estimate:** correct a folder ("the pizza was 3 slices") and the AI redoes its foods. Undo restores them.

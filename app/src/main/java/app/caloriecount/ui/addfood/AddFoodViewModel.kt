@@ -9,6 +9,7 @@ import app.caloriecount.data.SuggestionRepository
 import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Suggestion
 import app.caloriecount.domain.parseServing
@@ -62,6 +63,7 @@ data class AddFoodUiState(
     val manualAmount: String = "",
     val manualTagId: Long? = null,
     val tags: List<FoodTag> = emptyList(),
+    val tagGroups: List<FoodTagGroup> = emptyList(),
 ) {
     /** What the manual fields describe. */
     val manualItem: ReviewItem get() = ReviewItem(text, manualCalories, manualPer, manualAmount, manualTagId)
@@ -95,6 +97,7 @@ class AddFoodViewModel(
     init {
         loadQuickAdd()
         viewModelScope.launch { tagRepo.observeAll().collect { list -> update { it.copy(tags = list) } } }
+        viewModelScope.launch { tagRepo.observeGroups().collect { list -> update { it.copy(tagGroups = list) } } }
     }
 
     private fun loadQuickAdd() {
@@ -113,7 +116,10 @@ class AddFoodViewModel(
         saving = false
         tagPicked = false
         _lastAdded.value = null
-        _state.value = compute(AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false, tags = _state.value.tags))
+        val old = _state.value
+        _state.value = compute(
+            AddFoodUiState("", "", emptyList(), emptyList(), AddFoodMode.Input, null, false, tags = old.tags, tagGroups = old.tagGroups),
+        )
         loadQuickAdd()
     }
 

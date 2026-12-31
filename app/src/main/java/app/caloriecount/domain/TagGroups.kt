@@ -49,3 +49,15 @@ fun missingDefaults(tags: List<FoodTag>): List<DefaultGroup> {
         .map { g -> g.copy(tags = g.tags.filter { it.second.lowercase() !in have }) }
         .filter { it.tags.isNotEmpty() }
 }
+
+/** A heading and the tags under it; null [group] is Other. */
+data class TagSection(val group: FoodTagGroup?, val tags: List<FoodTag>) {
+    val name: String get() = group?.name ?: OTHER_GROUP
+}
+
+/** Every group in order, even an empty one, then Other when it has tags. */
+fun tagSections(tags: List<FoodTag>, groups: List<FoodTagGroup>): List<TagSection> {
+    val ids = groups.map { it.id }.toSet()
+    val byGroup = tags.groupBy { t -> t.groupId?.takeIf { it in ids } }
+    return groups.map { TagSection(it, byGroup[it.id].orEmpty()) } + listOfNotNull(byGroup[null]?.let { TagSection(null, it) })
+}

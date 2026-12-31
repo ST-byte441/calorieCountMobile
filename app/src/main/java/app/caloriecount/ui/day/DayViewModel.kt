@@ -13,6 +13,7 @@ import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.domain.CalendarDay
 import app.caloriecount.domain.DEFAULT_GOAL_CALORIES
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.domain.DayItem
 import app.caloriecount.domain.DayOrder
 import app.caloriecount.domain.SortBy
@@ -59,6 +60,7 @@ data class DayUiState(
     val canGoNext: Boolean,
     val today: LocalDate,
     val tags: List<FoodTag> = emptyList(),
+    val tagGroups: List<FoodTagGroup> = emptyList(),
     /** Whether an API key is set, so AI features can be offered. */
     val hasApiKey: Boolean = false,
 )
@@ -92,6 +94,7 @@ class DayViewModel(
     private val hasApiKey: () -> Boolean = { false },
     /** Which side the drag handles go on; see [Handedness]. Shared app-wide, so a new day starts with the real value. */
     val handedness: StateFlow<Handedness> = MutableStateFlow(Handedness.RIGHT),
+    private val tagGroups: Flow<List<FoodTagGroup>> = flowOf(emptyList()),
 ) : ViewModel() {
     val openFolders: StateFlow<Set<Long>> = _openFolders.asStateFlow()
     private val _folderMessages = Channel<FolderMessage>(Channel.BUFFERED)
@@ -114,7 +117,7 @@ class DayViewModel(
     val state: StateFlow<DayUiState> =
         combine(currentDate, currentToday) { d, t -> d to t }
             .flatMapLatest { (d, t) ->
-                combine(days.observeDay(d), confirmFlag, tagList, keyFlag) { view, confirm, tagRows, key ->
+                combine(days.observeDay(d), confirmFlag, tagList, keyFlag, tagGroups) { view, confirm, tagRows, key, groups ->
                     DayUiState(
                         date = d,
                         isToday = d == t,
@@ -129,6 +132,7 @@ class DayViewModel(
                         canGoNext = d.isBefore(t),
                         today = t,
                         tags = tagRows,
+                        tagGroups = groups,
                         hasApiKey = key,
                     )
                 }

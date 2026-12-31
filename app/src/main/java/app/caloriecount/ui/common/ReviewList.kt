@@ -12,11 +12,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.ui.addfood.ReviewItem
 
 /** The AI's items, each editable, retaggable and removable. Goes in a Column with its own spacing. */
 @Composable
-fun ReviewList(items: List<ReviewItem>, tags: List<FoodTag>, onEdit: (Int, ReviewItem) -> Unit, onRemove: (Int) -> Unit) {
+fun ReviewList(
+    items: List<ReviewItem>,
+    tags: List<FoodTag>,
+    groups: List<FoodTagGroup>,
+    onEdit: (Int, ReviewItem) -> Unit,
+    onRemove: (Int) -> Unit,
+) {
     items.forEachIndexed { i, item ->
         if (i > 0) HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -32,6 +39,6 @@ fun ReviewList(items: List<ReviewItem>, tags: List<FoodTag>, onEdit: (Int, Revie
             { onEdit(i, item.copy(perText = it)) },
             { onEdit(i, item.copy(amountText = it)) },
         )
-        TagPicker(tags, item.tagId, { onEdit(i, item.copy(tagId = it)) }, Modifier.fillMaxWidth())
+        TagPicker(tags, groups, item.tagId, { onEdit(i, item.copy(tagId = it)) }, Modifier.fillMaxWidth())
     }
 }
