@@ -50,6 +50,17 @@ data class FoodTag(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val emoji: String,
     val name: String,
+    /** Place in the whole list as shown: group by group, then tags without a group. TagRepository keeps it so. */
+    val position: Int,
+    /** The [FoodTagGroup] it's in; null shows it under Other. */
+    val groupId: Long? = null,
+)
+
+/** A heading tags are listed under, such as Sides. */
+@Entity(tableName = "food_tag_group")
+data class FoodTagGroup(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
     val position: Int,
 )
 

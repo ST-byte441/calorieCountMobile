@@ -189,7 +189,7 @@ class BackupRepositoryTest {
         val db = newDb()
         db.tagDao().deleteAll(); db.tagDao().insert(FoodTag(99, "q", "Old", 0))
         BackupRepository(db, newSettings("v3")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
-        assertEquals(app.caloriecount.domain.STARTER_TAGS, db.tagDao().all().map { it.emoji to it.name })
+        assertEquals(app.caloriecount.domain.ORIGINAL_TAGS, db.tagDao().all().map { it.emoji to it.name })
         val pos = db.foodDao().all().associate { it.id to it.position }
         assertEquals(mapOf(1L to 2, 2L to 0, 3L to 0), pos)
         assertEquals(1, db.folderDao().all().single().position)

@@ -1,7 +1,10 @@
 package app.caloriecount.domain
 
-/** (emoji, name) of the tags a new database starts with, in order. */
-val STARTER_TAGS: List<Pair<String, String>> = listOf(
+/**
+ * (emoji, name) of the tags the app started with before there were groups. Don't change it: old databases and
+ * backups are upgraded with it. New defaults go in [DEFAULT_GROUPS].
+ */
+val ORIGINAL_TAGS: List<Pair<String, String>> = listOf(
     "\uD83E\uDD64" to "Beverage",
     "\u2615" to "Coffee & tea",
     "\uD83C\uDF5C" to "Noodles",

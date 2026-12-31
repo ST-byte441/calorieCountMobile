@@ -13,7 +13,7 @@ import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.ActivityLevel
 import app.caloriecount.domain.BodyDetails
 import app.caloriecount.domain.Pace
-import app.caloriecount.domain.STARTER_TAGS
+import app.caloriecount.domain.ORIGINAL_TAGS
 import app.caloriecount.domain.Sex
 import app.caloriecount.domain.timeAddedPositions
 import app.caloriecount.settings.SettingsStore
@@ -77,7 +77,7 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
     /** Replaces all data. The file must come from [BackupCodec.decode]. API key and device-specific settings are untouched. */
     suspend fun replaceAll(file: BackupFile) {
         val tags = if (file.formatVersion < 4) {
-            STARTER_TAGS.mapIndexed { i, (emoji, name) -> FoodTag(i + 1L, emoji, name, i) }
+            ORIGINAL_TAGS.mapIndexed { i, (emoji, name) -> FoodTag(i + 1L, emoji, name, i) }
         } else {
             file.foodTags.map { FoodTag(it.id, it.emoji, it.name, it.position) }
         }

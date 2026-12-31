@@ -4,8 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.caloriecount.domain.STARTER_TAGS
+import app.caloriecount.domain.ORIGINAL_TAGS
 import app.caloriecount.domain.Serving
+import app.caloriecount.domain.originalGroupName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -130,8 +131,43 @@ class MigrationTest {
         try {
             val tags = db.tagDao().all()
             assertEquals(12, tags.size)
-            assertEquals(STARTER_TAGS, tags.map { it.emoji to it.name })
+            assertEquals(ORIGINAL_TAGS.toSet(), tags.map { it.emoji to it.name }.toSet())
+            val names = db.tagDao().allGroups().associate { it.id to it.name }
+            tags.forEach { assertEquals(it.name, originalGroupName(it.name), names[it.groupId]) }
             assertEquals((0..11).toList(), tags.map { it.position })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun version5TagsMoveIntoGroups() = runTest {
+        create(5) {
+            // The owner's order, with a renamed default ("Coffee") and tags of their own.
+            listOf("Meat", "Pizza", "Beverage", "rice", "Coffee", "Fruit").forEachIndexed { i, name ->
+                it.execSQL("INSERT INTO food_tag (id, emoji, name, position) VALUES (${i + 10}, 'e$i', '$name', $i)")
+            }
+            listOf(10, 11, 14).forEachIndexed { i, tag ->
+                it.execSQL(
+                    "INSERT INTO food_entry (id, date, name, calories, source, createdAt, labelCalories, labelPer, amount, portion, position, tagId) " +
+                        "VALUES (${i + 1}, ${date.toEpochDay()}, 'f$i', 10, 'MANUAL', ${created.toEpochMilli()}, 10, 1, 1, 1, $i, $tag)",
+                )
+            }
+        }
+        val db = buildDatabase(context)
+        try {
+            val groups = db.tagDao().allGroups()
+            assertEquals(listOf("Entrees", "Sides", "Snacks", "Desserts", "Beverages"), groups.map { it.name })
+            assertEquals((0..4).toList(), groups.map { it.position })
+            val names = groups.associate { it.id to it.name }
+            val tags = db.tagDao().all()
+            assertEquals(
+                listOf("Meat" to "Entrees", "rice" to "Entrees", "Fruit" to "Snacks", "Beverage" to "Beverages", "Pizza" to null, "Coffee" to null),
+                tags.map { it.name to names[it.groupId] },
+            )
+            assertEquals(listOf(10L, 13L, 15L, 12L, 11L, 14L), tags.map { it.id })
+            assertEquals(listOf("e0", "e3", "e5", "e2", "e1", "e4"), tags.map { it.emoji })
+            assertEquals((0..5).toList(), tags.map { it.position })
+            assertEquals(listOf<Long?>(10, 11, 14), db.foodDao().all().map { it.tagId })
         } finally {
             db.close()
         }
