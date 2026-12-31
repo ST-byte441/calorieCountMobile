@@ -172,12 +172,14 @@ fun DayScreen(
                                 if (s.state == DayState.LOGGED) FoodLogHeader(onSort = viewModel::sort)
                             }
                         }
-                        s.items.forEach { item ->
+                        s.items.forEachIndexed { i, item ->
                             when (item) {
                                 is DayItem.Food -> item(key = foodKey(item.entry.id)) { foodRow(item.entry, false) }
                                 is DayItem.Folder -> {
                                     val folder = item.folder
                                     val open = folder.id in openFolders
+                                    // Keeps a food below from looking like part of the folder. When open, "+ Add food" has the gap.
+                                    val gapBelow = if (!open && s.items.getOrNull(i + 1) is DayItem.Food) 8.dp else 0.dp
                                     item(key = folderKey(folder.id)) {
                                         FolderRow(
                                             item, open, onToggle = { viewModel.toggleFolder(folder.id) },
@@ -185,7 +187,7 @@ fun DayScreen(
                                             onReestimate = { reestimating = folder.id }, canReestimate = s.hasApiKey,
                                             onMoveBy = { viewModel.moveBy(ItemRef.Folder(folder.id), it) },
                                             handleModifier = Modifier.dragHandle(drag, DragItem.Folder(folder.id)), handleOnLeft = handleOnLeft,
-                                            modifier = Modifier.insertLine(drag, folderKey(folder.id))
+                                            modifier = Modifier.padding(bottom = gapBelow).insertLine(drag, folderKey(folder.id))
                                                 .dropHighlight(drag, foodKey = null, folderId = folder.id)
                                                 .fade(if (drag.dragged == DragItem.Folder(folder.id)) 0.4f else 1f),
                                         )

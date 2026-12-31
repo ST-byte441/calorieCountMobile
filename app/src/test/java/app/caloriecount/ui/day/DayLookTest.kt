@@ -240,6 +240,18 @@ class DayLookTest {
         assertNotEquals(line, lineColorAt(row("Salad")))
     }
 
+    /** Touching the folder, the food would look like part of it. */
+    @Test fun foodBelowAFolderIsApartFromIt() {
+        openDinner()
+        val gap = with(rule.density) { 8.dp.toPx() }
+        val add = bounds(rule.onNodeWithContentDescription("Add food to Dinner"))
+        assertTrue("open", row("Salad").top - add.bottom >= gap - 1)
+        tap("Dinner")
+        rule.waitUntilDoesNotExist(hasText("Ribeye"), 10_000)
+        rule.waitForIdle()
+        assertEquals("closed", gap, row("Salad").top - row("Dinner").bottom, 1f)
+    }
+
     @Test fun foodsInAFolderAreIndented() {
         openDinner()
         assertTrue(label("Ribeye").left >= label("Salad").left + with(rule.density) { 16.dp.toPx() })
