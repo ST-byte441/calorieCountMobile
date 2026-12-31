@@ -27,14 +27,23 @@ class BackupCodecTest {
         assertEquals(DecodeResult.Invalid, BackupCodec.decode(BackupCodec.encode(tags(FoodTagDto(1, "a", "Rice", 0), FoodTagDto(1, "b", "Meat", 1)))))
     }
 
+    @Test fun badTagGroupsInvalid() {
+        fun decode(vararg g: FoodTagGroupDto) = BackupCodec.decode(BackupCodec.encode(file().copy(foodTagGroups = g.toList())))
+        assertTrue(decode(FoodTagGroupDto(1, "Sides", 0), FoodTagGroupDto(2, "Mains", 1)) is DecodeResult.Ok)
+        assertEquals(DecodeResult.Invalid, decode(FoodTagGroupDto(1, "Sides", 0), FoodTagGroupDto(2, "sIDES", 1)))
+        assertEquals(DecodeResult.Invalid, decode(FoodTagGroupDto(1, "Sides", 0), FoodTagGroupDto(1, "Mains", 1)))
+        assertEquals(DecodeResult.Invalid, decode(FoodTagGroupDto(1, " ", 0)))
+        assertEquals(DecodeResult.Invalid, decode(FoodTagGroupDto(1, "other", 0)))
+    }
+
     @Test fun unknownKeysIgnored() {
         val text = BackupCodec.encode(file()).replaceFirst("{", "{\"futureField\": [1,2],")
         assertTrue(BackupCodec.decode(text) is DecodeResult.Ok)
     }
 
     @Test fun newerVersionRejected() {
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 7))))
-        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 7, "somethingNew": true}"""))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode(BackupCodec.encode(file(version = 8))))
+        assertEquals(DecodeResult.NewerVersion, BackupCodec.decode("""{"formatVersion": 8, "somethingNew": true}"""))
     }
 
     @Test fun format5AllowsSeveralWeighInsPerDate() {

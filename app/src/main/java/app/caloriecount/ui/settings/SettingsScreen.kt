@@ -188,7 +188,7 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
-        TagsSection(tags, onSave = vm::saveTag, onDelete = vm::deleteTag, onMove = vm::moveTag)
+        TagsSection(tags, onSave = { id, e, n -> vm.saveTag(id, e, n, tags.firstOrNull { it.id == id }?.groupId) }, onDelete = vm::deleteTag, onMove = vm::moveTag)
 
         HorizontalDivider()
         Text("Backup", style = MaterialTheme.typography.titleMedium)

@@ -8,13 +8,17 @@ import app.caloriecount.data.db.FastDay
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.data.db.HiddenSuggestion
 import app.caloriecount.data.db.WeightLog
 import app.caloriecount.domain.ActivityLevel
 import app.caloriecount.domain.BodyDetails
+import app.caloriecount.domain.DEFAULT_GROUPS
 import app.caloriecount.domain.Pace
 import app.caloriecount.domain.ORIGINAL_TAGS
 import app.caloriecount.domain.Sex
+import app.caloriecount.domain.inShownOrder
+import app.caloriecount.domain.originalGroupName
 import app.caloriecount.domain.timeAddedPositions
 import app.caloriecount.settings.SettingsStore
 import kotlinx.coroutines.flow.first
@@ -56,7 +60,8 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
                     s.bodyDetails?.let { BodyDetailsDto(it.heightIn, it.birthday.toString(), it.sex.name, it.activity.name, it.pace.name) },
                 ),
                 foodFolders = db.folderDao().all().map { FoodFolderDto(it.id, it.date.toString(), it.name, it.createdAt.toString(), it.position) },
-                foodTags = db.tagDao().all().map { FoodTagDto(it.id, it.emoji, it.name, it.position) },
+                foodTags = db.tagDao().all().map { FoodTagDto(it.id, it.emoji, it.name, it.position, it.groupId) },
+                foodTagGroups = db.tagDao().allGroups().map { FoodTagGroupDto(it.id, it.name, it.position) },
             )
         }
     }
@@ -76,11 +81,22 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
 
     /** Replaces all data. The file must come from [BackupCodec.decode]. API key and device-specific settings are untouched. */
     suspend fun replaceAll(file: BackupFile) {
-        val tags = if (file.formatVersion < 4) {
+        // Files from before groups are grouped as an updated install is.
+        val hasGroups = file.formatVersion >= 7
+        val groups = if (hasGroups) {
+            file.foodTagGroups.sortedBy { it.position }.mapIndexed { i, g -> FoodTagGroup(g.id, g.name, i) }
+        } else {
+            DEFAULT_GROUPS.mapIndexed { i, g -> FoodTagGroup(i + 1L, g.name, i) }
+        }
+        val fileTags = if (file.formatVersion < 4) {
             ORIGINAL_TAGS.mapIndexed { i, (emoji, name) -> FoodTag(i + 1L, emoji, name, i) }
         } else {
-            file.foodTags.map { FoodTag(it.id, it.emoji, it.name, it.position) }
+            file.foodTags.map { FoodTag(it.id, it.emoji, it.name, it.position, it.groupId) }
         }
+        val tags = inShownOrder(
+            if (hasGroups) fileTags else fileTags.map { t -> t.copy(groupId = originalGroupName(t.name)?.let { n -> groups.first { it.name == n }.id }) },
+            groups,
+        )
         val tagIds = tags.map { it.id }.toSet()
         var folders = file.foodFolders.map {
             FoodFolder(it.id, LocalDate.parse(it.date), it.name, Instant.parse(it.createdAt), it.position ?: 0)
@@ -107,11 +123,13 @@ class BackupRepository(private val db: AppDatabase, private val settings: Settin
             db.foodDao().deleteAll()
             db.folderDao().deleteAll()
             db.tagDao().deleteAll()
+            db.tagDao().deleteAllGroups()
             db.fastDayDao().deleteAll()
             db.weightDao().deleteAll()
             db.goalDao().deleteAll()
             db.suggestionDao().deleteAllHidden()
 
+            db.tagDao().insertAllGroups(groups)
             db.tagDao().insertAll(tags)
             db.folderDao().insertAll(folders)
             db.foodDao().insertAll(foods)

@@ -65,8 +65,8 @@ class SettingsViewModel(
         tagRepo.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** [id] null adds a tag. The result is for the dialog to show; OK means it was saved. */
-    suspend fun saveTag(id: Long?, emoji: String, name: String): TagResult =
-        if (id == null) tagRepo.add(emoji, name) else tagRepo.update(id, emoji, name)
+    suspend fun saveTag(id: Long?, emoji: String, name: String, groupId: Long?): TagResult =
+        if (id == null) tagRepo.add(emoji, name, groupId) else tagRepo.update(id, emoji, name, groupId)
 
     fun deleteTag(id: Long) { viewModelScope.launch { tagRepo.delete(id) } }
 
