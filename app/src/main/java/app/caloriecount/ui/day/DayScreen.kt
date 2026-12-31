@@ -40,8 +40,11 @@ import app.caloriecount.domain.ItemRef
 import app.caloriecount.domain.parseServing
 import app.caloriecount.settings.Handedness
 import app.caloriecount.ui.common.ArrowButton
+import app.caloriecount.ui.common.DragAutoScroll
 import app.caloriecount.ui.common.ServingFields
 import app.caloriecount.ui.common.TagPicker
+import app.caloriecount.ui.common.dragHandle
+import app.caloriecount.ui.common.insideFolder
 import app.caloriecount.ui.common.servingTexts
 import app.caloriecount.ui.format.formatDayHeader
 import app.caloriecount.ui.theme.LocalAppStyle

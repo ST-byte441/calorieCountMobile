@@ -182,13 +182,31 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
     @Test fun manageTags() {
         openTags()
         saveWindowWith("Add group", "tags")
+        tap("Sides")
+        await("🍲 Soup")
+        saveWindowWith("Add group", "tags-open")
+    }
+
+    @Test fun draggingATag() {
+        openTags()
+        tap("Sides")
+        await("🍲 Soup")
+        fun center(name: String) = rule.onNodeWithContentDescription("Reorder $name").fetchSemanticsNode().boundsInRoot.center
+        val from = center("Soup")
+        val to = center("Fries")
+        val window = rule.onNode(isRoot() and hasAnyDescendant(hasText("Add group")))
+        window.performTouchInput { down(from); repeat(5) { moveBy((to - from) / 5f) } }
+        saveWindowWith("Add group", "tags-dragging")
+        window.performTouchInput { cancel() }
     }
 
     @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
-    @Test fun manageTagsNarrowLargeText() { openTags(); saveWindowWith("Add group", "tags-narrow-large-text") }
+    @Test fun manageTagsNarrowLargeText() { openTags(); tap("Sides"); await("🍲 Soup"); saveWindowWith("Add group", "tags-narrow-large-text") }
 
     @Test fun tagEditor() {
         openTags()
+        tap("Entrees")
+        await("🍚 Rice")
         rule.onNode(hasText("Rice", substring = true) and hasClickAction()).performClick()
         await("Edit tag")
         saveWindowWith("Edit tag", "tag-editor")
