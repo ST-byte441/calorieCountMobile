@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -167,6 +168,20 @@ private fun TagsDialog(tags: List<FoodTag>, groups: List<FoodTagGroup>, actions:
         // Not in this effect, which starts again now that there's nothing left to reveal.
         scope.launch { listState.animateScrollToItem(index) }
     }
+    /** The row just dropped, and the order of the rows before, until the new order arrives. */
+    var dropped by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    // The list would follow the row at its top, which can leave the dropped one out of sight. Runs before the rows are laid out.
+    SideEffect {
+        val (key, before) = dropped ?: return@SideEffect
+        if (rows.map { it.key } == before) return@SideEffect
+        dropped = null
+        val index = rows.indexOfFirst { it.key == key }
+        val first = listState.firstVisibleItemIndex
+        val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: first
+        if (index in first + 1..last) listState.requestScrollToItem(first, listState.firstVisibleItemScrollOffset)
+        else if (index >= 0) listState.requestScrollToItem(index)
+    }
+
     val saveTag: suspend (Long?, String, String, Long?) -> TagResult = { id, emoji, name, groupId ->
         val before = tags.firstOrNull { it.id == id }
         actions.saveTag(id, emoji, name, groupId).also {
@@ -189,9 +204,10 @@ private fun TagsDialog(tags: List<FoodTag>, groups: List<FoodTagGroup>, actions:
                     Modifier.weight(1f).onGloballyPositioned(drag::onContainer).pointerInput(drag) {
                         with(drag) {
                             trackPointer { drop ->
+                                val before = drag.rows.map { it.key }
                                 when (val item = drop?.item) {
-                                    is TagDrag.Tag -> onDrop.moveTag(item.id, drop.delta)
-                                    is TagDrag.Group -> onDrop.moveTagGroup(item.id, drop.delta)
+                                    is TagDrag.Tag -> { dropped = "tag-${item.id}" to before; onDrop.moveTag(item.id, drop.delta) }
+                                    is TagDrag.Group -> { dropped = "group-${item.id}" to before; onDrop.moveTagGroup(item.id, drop.delta) }
                                     null -> Unit
                                 }
                             }

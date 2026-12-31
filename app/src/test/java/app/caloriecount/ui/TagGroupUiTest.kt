@@ -195,6 +195,50 @@ class TagGroupUiTest {
         awaitGroups("Sides: Soup", "Mains: Rice", "Other: Pizza")
     }
 
+    private fun awaitGroupOrder(vararg names: String) {
+        rule.waitUntil(5_000) { tags { observeGroups().first().map { it.name } } == names.toList() }
+        rule.waitForIdle()
+    }
+
+    /** The list is longer than the screen here, and would otherwise follow the row that was at the top. */
+    @Test fun droppedAtTheTopStaysInView() {
+        openTags(); fold("Entrees")
+        list().performScrollToNode(hasContentDescription("Reorder group Sides"))
+        val from = handle("group Sides")
+        touch { down(from); repeat(5) { moveBy(Offset(0f, (list().fetchSemanticsNode().boundsInRoot.top + 10f - from.y) / 5f)) } }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitForIdle()
+        touch { up() }
+        awaitGroupOrder("Sides", "Entrees", "Snacks", "Desserts", "Beverages")
+        rule.onNode(hasText("Sides") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun movingTheTopGroupDownShowsWhatTookItsPlace() {
+        openTags(); fold("Entrees")
+        val from = handle("group Entrees")
+        list().performScrollToNode(hasText("Entrees"))
+        // To the bottom edge, where the list scrolls on past the open group to the end.
+        touch { down(from); repeat(5) { moveBy(Offset(0f, (list().fetchSemanticsNode().boundsInRoot.bottom - 10f - from.y) / 5f)) } }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitForIdle()
+        touch { up() }
+        awaitGroupOrder("Sides", "Snacks", "Desserts", "Beverages", "Entrees")
+        rule.onNode(hasText("Entrees") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun tagDroppedFirstInALongListStaysInView() {
+        tags { observeGroups().first().forEach { deleteGroup(it.id) } }
+        openTags()
+        val first = tags { observeAll().first().first() }
+        val third = tags { observeAll().first()[2] }
+        drag(third.name, above("${first.emoji} ${first.name}"))
+        rule.waitUntil(5_000) { tags { observeAll().first().first().id } == third.id }
+        rule.waitForIdle()
+        rule.onNode(hasText("${third.emoji} ${third.name}")).assertIsDisplayed()
+    }
+
     @Test fun dragToTheEdgeScrolls() {
         openTags(); fold("Entrees"); fold("Sides")
         list().performScrollToNode(hasText("🍚 Rice"))
