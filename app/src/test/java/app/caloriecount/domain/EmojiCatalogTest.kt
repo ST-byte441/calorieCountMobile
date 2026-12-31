@@ -25,7 +25,7 @@ class EmojiCatalogTest {
 
     @Test fun starterEmojisAreInCatalog() {
         val all = EMOJI_GROUPS.flatMap { it.second }.toSet()
-        STARTER_TAGS.forEach { assertTrue("${it.first} missing", it.first in all) }
+        DEFAULT_GROUPS.flatMap { it.tags }.forEach { assertTrue("${it.first} missing", it.first in all) }
         assertEquals(
             listOf("Drinks", "Grains & noodles", "Meat & seafood", "Eggs & dairy", "Vegetables", "Fruit", "Snacks & sweets", "Meals & dishes"),
             EMOJI_GROUPS.map { it.first },

@@ -189,10 +189,54 @@ class BackupRepositoryTest {
         val db = newDb()
         db.tagDao().deleteAll(); db.tagDao().insert(FoodTag(99, "q", "Old", 0))
         BackupRepository(db, newSettings("v3")).replaceAll((BackupCodec.decode(text) as DecodeResult.Ok).file)
-        assertEquals(app.caloriecount.domain.STARTER_TAGS, db.tagDao().all().map { it.emoji to it.name })
+        assertEquals(app.caloriecount.domain.ORIGINAL_TAGS.toSet(), db.tagDao().all().map { it.emoji to it.name }.toSet())
+        assertEquals(12, db.tagDao().all().size)
+        assertTrue("Entrees: Noodles, Rice, Bread, Meat, Seafood, Eggs & dairy, Vegetables" in grouped(db))
         val pos = db.foodDao().all().associate { it.id to it.position }
         assertEquals(mapOf(1L to 2, 2L to 0, 3L to 0), pos)
         assertEquals(1, db.folderDao().all().single().position)
+    }
+
+    /** Each group and Other as "Name: tag, tag", checking the positions. */
+    private suspend fun grouped(db: AppDatabase): List<String> {
+        val tags = db.tagDao().all()
+        assertEquals(tags.indices.toList(), tags.map { it.position })
+        return (db.tagDao().allGroups().map { it.id to it.name } + (null to "Other"))
+            .map { (id, name) -> "$name: ${tags.filter { it.groupId == id }.joinToString { it.name }}" }
+    }
+
+    private fun tagFile(version: Int, tags: String, extra: String = "") =
+        (BackupCodec.decode("""{"formatVersion": $version, "exportedAt": "2026-12-12T10:00:00Z", "foodEntries": [], "foodTags": [$tags], $extra
+            "fastDays": [], "weights": [], "goals": [], "hiddenSuggestions": [],
+            "settings": {"goalWeightLb": null, "autoBackupEnabled": true}}""") as DecodeResult.Ok).file
+
+    @Test fun olderFilesGetTheDefaultGroups() = runTest {
+        for (version in listOf(4, 6)) {
+            val db = newDb()
+            db.tagDao().insertGroup(FoodTagGroup(1, "Old group", 0))
+            BackupRepository(db, newSettings("og$version")).replaceAll(
+                tagFile(version, """{"id": 5, "emoji": "x", "name": "Pizza", "position": 0}, {"id": 6, "emoji": "x", "name": "meat", "position": 1},
+                    {"id": 7, "emoji": "x", "name": "Rice", "position": 2}"""),
+            )
+            assertEquals(listOf("Entrees: meat, Rice", "Sides: ", "Snacks: ", "Desserts: ", "Beverages: ", "Other: Pizza"), grouped(db))
+        }
+    }
+
+    @Test fun version7FileKeepsItsGroups() = runTest {
+        val db = newDb()
+        val repo = BackupRepository(db, newSettings("v7"))
+        repo.replaceAll(
+            tagFile(
+                7, """{"id": 5, "emoji": "x", "name": "Rice", "position": 0, "groupId": 42}, {"id": 6, "emoji": "x", "name": "Pie", "position": 1, "groupId": 3}""",
+                """"foodTagGroups": [{"id": 3, "name": "Mine", "position": 0}],""",
+            ),
+        )
+        assertEquals(listOf("Mine: Pie", "Other: Rice"), grouped(db))
+        val snapshot = repo.snapshot(now)
+        assertEquals(listOf(FoodTagGroupDto(3, "Mine", 0)), snapshot.foodTagGroups)
+        assertEquals(listOf(3L, null), snapshot.foodTags.map { it.groupId })
+        repo.replaceAll(tagFile(7, """{"id": 5, "emoji": "x", "name": "Rice", "position": 0}"""))
+        assertEquals(listOf("Other: Rice"), grouped(db))
     }
 
     @Test fun unknownTagIdRestoresUntagged() = runTest {

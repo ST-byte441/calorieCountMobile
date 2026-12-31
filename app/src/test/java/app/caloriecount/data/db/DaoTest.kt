@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.caloriecount.domain.STARTER_TAGS
+import app.caloriecount.domain.DEFAULT_GROUPS
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -106,8 +106,12 @@ class DaoTest {
         val fresh = buildDatabase(context)
         try {
             val tags = fresh.tagDao().all()
-            assertEquals(STARTER_TAGS, tags.map { it.emoji to it.name })
-            assertEquals((0..11).toList(), tags.map { it.position })
+            val groups = fresh.tagDao().allGroups()
+            assertEquals(DEFAULT_GROUPS.map { it.name }, groups.map { it.name })
+            assertEquals(DEFAULT_GROUPS.flatMap { it.tags }, tags.map { it.emoji to it.name })
+            assertEquals((0..29).toList(), tags.map { it.position })
+            val names = groups.associate { it.id to it.name }
+            assertEquals(DEFAULT_GROUPS.flatMap { g -> g.tags.map { g.name } }, tags.map { names[it.groupId] })
         } finally {
             fresh.close()
             context.deleteDatabase("calories.db")

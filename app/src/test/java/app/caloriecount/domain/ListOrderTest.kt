@@ -4,6 +4,7 @@ import app.caloriecount.data.db.EntrySource
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodFolder
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,6 +31,13 @@ class ListOrderTest {
     @Test fun categoryFollowsTagOrderUntaggedLast() {
         val list = items(listOf(food(1), food(2, tag = 3), food(3, tag = 1), food(4, tag = 99), food(5, tag = 2)))
         assertEquals(foods(3, 5, 2, 1, 4), sortedOrder(list, SortBy.CATEGORY, tags).top)
+    }
+
+    @Test fun categoryFollowsGroupOrderThenOtherThenUntagged() {
+        val groups = listOf(FoodTagGroup(1, "Entrees", 1), FoodTagGroup(2, "Beverages", 0))
+        val grouped = inShownOrder(listOf(FoodTag(1, "a", "Mine", 0), FoodTag(2, "b", "Rice", 1, 1), FoodTag(3, "c", "Tea", 2, 2)), groups)
+        val list = items(listOf(food(1), food(2, tag = 1), food(3, tag = 2), food(4, tag = 3)))
+        assertEquals(foods(4, 3, 2, 1), sortedOrder(list, SortBy.CATEGORY, grouped).top)
     }
 
     @Test fun categoryFolderUsesMajorityTagTieGoesToEarlierTag() {

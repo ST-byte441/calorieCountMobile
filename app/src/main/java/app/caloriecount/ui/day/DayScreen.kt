@@ -303,7 +303,7 @@ fun DayScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     ServingFields(cal, per, amount, { cal = it }, { per = it }, { amount = it })
-                    TagPicker(s.tags, tagId, { tagId = it }, Modifier.fillMaxWidth())
+                    TagPicker(s.tags, s.tagGroups, tagId, { tagId = it }, Modifier.fillMaxWidth())
                     // Saves first, so nothing typed here is lost.
                     TextButton(
                         onClick = { if (viewModel.updateEntry(e, name, cal, per, amount, tagId)) { editing = null; moving = e } }, enabled = valid,

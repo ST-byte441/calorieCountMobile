@@ -25,4 +25,21 @@ interface TagDao {
 
     @Query("DELETE FROM food_tag")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM food_tag_group ORDER BY position, id")
+    fun observeGroups(): Flow<List<FoodTagGroup>>
+
+    @Query("SELECT * FROM food_tag_group ORDER BY position, id")
+    suspend fun allGroups(): List<FoodTagGroup>
+
+    @Query("SELECT * FROM food_tag_group WHERE id = :id")
+    suspend fun groupById(id: Long): FoodTagGroup?
+
+    @Insert suspend fun insertGroup(group: FoodTagGroup): Long
+    @Insert suspend fun insertAllGroups(groups: List<FoodTagGroup>)
+    @Update suspend fun updateGroup(group: FoodTagGroup)
+    @Delete suspend fun deleteGroup(group: FoodTagGroup)
+
+    @Query("DELETE FROM food_tag_group")
+    suspend fun deleteAllGroups()
 }

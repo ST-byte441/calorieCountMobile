@@ -60,7 +60,7 @@ fun ReestimateSheet(viewModel: ReestimateViewModel, onDismiss: () -> Unit, onSav
                     Text("Estimating...")
                 }
                 is ReestimateMode.Review -> {
-                    ReviewList(m.items, s.tags, viewModel::editItem, viewModel::removeItem)
+                    ReviewList(m.items, s.tags, s.tagGroups, viewModel::editItem, viewModel::removeItem)
                     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Button(onClick = viewModel::save, enabled = s.canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
                 }

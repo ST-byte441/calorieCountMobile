@@ -51,7 +51,7 @@ fun AddFoodSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val m = s.mode) {
-                is AddFoodMode.Review -> ReviewContent(m, s.canSave, s.tags, viewModel)
+                is AddFoodMode.Review -> ReviewContent(m, s, viewModel)
                 AddFoodMode.Estimating -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(24.dp))
                     Text("Estimating...")
@@ -74,7 +74,7 @@ private fun InputContent(s: AddFoodUiState, vm: AddFoodViewModel) {
             s.manualCalories, s.manualPer, s.manualAmount,
             vm::onManualCaloriesChange, vm::onManualPerChange, vm::onManualAmountChange,
         )
-        TagPicker(s.tags, s.manualTagId, vm::onManualTagChange, Modifier.fillMaxWidth())
+        TagPicker(s.tags, s.tagGroups, s.manualTagId, vm::onManualTagChange, Modifier.fillMaxWidth())
     }
     s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     // Wraps whole buttons to a new line instead of squeezing their labels.
@@ -109,7 +109,7 @@ private fun SuggestionRow(s: Suggestion, onAdd: () -> Unit, onEdit: () -> Unit, 
 }
 
 @Composable
-private fun ReviewContent(m: AddFoodMode.Review, canSave: Boolean, tags: List<app.caloriecount.data.db.FoodTag>, vm: AddFoodViewModel) {
-    ReviewList(m.items, tags, vm::editItem, vm::removeItem)
-    Button(onClick = vm::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+private fun ReviewContent(m: AddFoodMode.Review, s: AddFoodUiState, vm: AddFoodViewModel) {
+    ReviewList(m.items, s.tags, s.tagGroups, vm::editItem, vm::removeItem)
+    Button(onClick = vm::save, enabled = s.canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
 }

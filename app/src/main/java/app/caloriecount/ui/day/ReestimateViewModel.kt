@@ -8,6 +8,7 @@ import app.caloriecount.data.ReplacedFolder
 import app.caloriecount.data.TagRepository
 import app.caloriecount.data.db.FoodEntry
 import app.caloriecount.data.db.FoodTag
+import app.caloriecount.data.db.FoodTagGroup
 import app.caloriecount.data.db.serving
 import app.caloriecount.llm.CalorieEstimator
 import app.caloriecount.llm.EstimateResult
@@ -41,6 +42,7 @@ data class ReestimateUiState(
     val mode: ReestimateMode,
     val error: String?,
     val tags: List<FoodTag> = emptyList(),
+    val tagGroups: List<FoodTagGroup> = emptyList(),
 ) {
     val canSend: Boolean get() = mode == ReestimateMode.Input && current.isNotEmpty()
     val canSave: Boolean get() = (mode as? ReestimateMode.Review)?.items?.let { it.isNotEmpty() && it.all(ReviewItem::isValid) } == true
@@ -67,11 +69,12 @@ class ReestimateViewModel(
         val gen = generation
         loadJob = viewModelScope.launch {
             val tagRows = tags.observeAll().first()
+            val groups = tags.observeGroups().first()
             val loaded = days.folderWithFoods(folderId)
             if (gen != generation) return@launch
             _state.update {
-                if (loaded == null) it.copy(tags = tagRows, error = FOLDER_GONE)
-                else it.copy(folderName = loaded.first.name, current = loaded.second, tags = tagRows)
+                if (loaded == null) it.copy(tags = tagRows, tagGroups = groups, error = FOLDER_GONE)
+                else it.copy(folderName = loaded.first.name, current = loaded.second, tags = tagRows, tagGroups = groups)
             }
         }
     }

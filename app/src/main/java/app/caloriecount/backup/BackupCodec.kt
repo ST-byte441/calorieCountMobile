@@ -3,6 +3,7 @@ package app.caloriecount.backup
 import app.caloriecount.data.db.EntrySource
 import app.caloriecount.domain.ActivityLevel
 import app.caloriecount.domain.HEIGHT_RANGE_IN
+import app.caloriecount.domain.OTHER_GROUP
 import app.caloriecount.domain.Pace
 import app.caloriecount.domain.Serving
 import app.caloriecount.domain.Sex
@@ -78,6 +79,9 @@ object BackupCodec {
 
         if (f.foodTags.map { it.id }.toSet().size != f.foodTags.size) return false
         if (f.foodTags.map { it.name.lowercase() }.toSet().size != f.foodTags.size) return false
+        val groupNames = f.foodTagGroups.map { it.name.trim().lowercase() }
+        if (f.foodTagGroups.map { it.id }.toSet().size != groupNames.size || groupNames.toSet().size != groupNames.size) return false
+        if (groupNames.any { it.isEmpty() || it == OTHER_GROUP.lowercase() }) return false
 
         val fastDates = f.fastDays.map { LocalDate.parse(it) }
         if (fastDates.toSet().size != fastDates.size) return false

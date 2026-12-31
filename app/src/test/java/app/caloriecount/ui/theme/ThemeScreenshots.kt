@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
@@ -122,9 +123,9 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
             val rows = c.days.addEntries(
                 today,
                 listOf(
-                    NewEntry("Kirkland Sparkling Energy", Serving(10), tags[0].id),
-                    NewEntry("Loaded Potato with bacon", Serving(160, 1.0, 2.0), tags[1].id),
-                    NewEntry("Fried egg", Serving(90, 1.0, 3.0), tags[2].id),
+                    NewEntry("Kirkland Sparkling Energy", Serving(10), tags.first { it.name == "Beverage" }.id),
+                    NewEntry("Loaded Potato with bacon", Serving(160, 1.0, 2.0), tags.first { it.name == "Potatoes" }.id),
+                    NewEntry("Fried egg", Serving(90, 1.0, 3.0), tags.first { it.name == "Eggs & dairy" }.id),
                 ) + if (folders) listOf(NewEntry("Chips", Serving(180))) else emptyList(),
                 EntrySource.MANUAL,
             )
@@ -170,6 +171,45 @@ class ThemeScreenshots(private val choice: ThemeChoice) {
         rule.onNode(hasText("Fried egg") and hasClickAction()).performTouchInput { click(Offset(centerX, 20f)) }
         await("Edit entry")
         save("edit-dialog", rule.onNode(isDialog()))
+    }
+
+    private fun openTags() {
+        tap("Settings")
+        rule.onNode(hasText("Manage tags") and hasClickAction()).performScrollTo().performClick()
+        await("Add group")
+    }
+
+    @Test fun manageTags() {
+        openTags()
+        saveWindowWith("Add group", "tags")
+    }
+
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 1.5f)
+    @Test fun manageTagsNarrowLargeText() { openTags(); saveWindowWith("Add group", "tags-narrow-large-text") }
+
+    @Test fun tagEditor() {
+        openTags()
+        rule.onNode(hasText("Rice", substring = true) and hasClickAction()).performClick()
+        await("Edit tag")
+        saveWindowWith("Edit tag", "tag-editor")
+    }
+
+    @Test fun suggestedTags() {
+        val tags = container.tags
+        runBlocking(Dispatchers.IO) { tags.observeAll().first().filter { it.position % 3 != 0 }.forEach { tags.delete(it.id) } }
+        openTags()
+        tap("Add suggested tags")
+        await("Cancel")
+        saveWindowWith("Cancel", "tags-suggested")
+    }
+
+    @Test fun tagMenu() {
+        seed(folders = false)
+        rule.onNode(hasText("Fried egg") and hasClickAction()).performTouchInput { click(Offset(centerX, 20f)) }
+        await("Edit entry")
+        rule.onNode(hasText("Tag") and hasClickAction()).performClick()
+        await("Entrees")
+        saveWindowWith("Entrees", "tag-menu")
     }
 
     @Test fun calendar() {
